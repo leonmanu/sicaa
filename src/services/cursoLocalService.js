@@ -16,6 +16,9 @@ const CursoLocal = require('../models/CursoLocal');
 const Cargo = require('../models/Cargo');
 const CuilHelper = require('../utils/cuilHelper');
 
+// Calificaciones de una versión anterior que ABC no tiene → su equivalente en ABC.
+const CALIFICACIONES_VIEJAS = { 'Aprobado': 'Aprobó', 'Desaprobado': 'No acreditó' };
+
 class CursoLocalService {
 
     // ─── Alta desde formulario propio ────────────────────────────────────────
@@ -1083,6 +1086,9 @@ class CursoLocalService {
         }
 
         await inscriptoLocalRepo.putCalificaciones(calificaciones);
+        // Quien no llega al 80 % de asistencia queda Ausente aunque se haya elegido otra
+        // calificación, y así se envía a ABC. (require diferido: asistenciaService requiere este servicio)
+        await require('./asistenciaService').aplicarReglaPresentismo(curso, { forzar: true });
 
         const datosPendienteEnvio = {
             estado: 'pendiente_envio',
@@ -2260,10 +2266,11 @@ async rechazarCambiosPendientes(cursoLocalId, usuario = {}) {
         };
     }
 
+    // Valor que se envía a ABC. Los valores viejos que ABC no tiene se traducen.
     _mapCalificacionAbc(calificacion) {
         const value = this._sanitizeString(calificacion);
         if (!value) return '';
-        return value;
+        return CALIFICACIONES_VIEJAS[value] || value;
     }
 
 _capitalizarNombrePropio(str = '') {
@@ -2280,13 +2287,17 @@ _buildNombreCompleto(inscripto = {}) {
     return `${apellido}, ${nombres}`.replace(/(^\s*,\s*)|(\s+,\s*$)/g, '').trim();
 }
 
-    _esAprobado(calificacion) {
-        const value = this._sanitizeString(calificacion) || '';
-        const normalizado = value
+    _normalizarCalificacionClave(calificacion) {
+        return (this._sanitizeString(calificacion) || '')
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '')
             .toLowerCase();
-        return ['aprobado', 'aprobo', 'asistio'].includes(normalizado);
+    }
+
+    // Aprob\u00f3 (o el valor viejo "Aprobado"). "Asisti\u00f3" NO es aprobado, en ning\u00fan dispositivo:
+    // la calificaci\u00f3n la decide el formador y el sistema no la reinterpreta.
+    _esAprobado(calificacion) {
+        return ['aprobado', 'aprobo'].includes(this._normalizarCalificacionClave(calificacion));
     }
 
     _normalizarResultado(calificacion) {
@@ -2303,8 +2314,8 @@ _buildNombreCompleto(inscripto = {}) {
             aprobo: 'Aprobado',
             desaprobado: 'Desaprobado',
             desaprobo: 'Desaprobado',
-            ausente: 'Ausente',
-            asistio: 'Aprobado'
+            ausente: 'Ausente'
+            // "Asistió" no se traduce: no es lo mismo que aprobado y se muestra tal cual.
         };
 
         return mapa[normalizado] || value;

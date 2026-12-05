@@ -276,6 +276,7 @@
                 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
                 <script>
                     let temporalNuevos = [];
+                    let temporalIncompletos = 0;
 
                     $(document).ready(function () {
                         $('#tablaInscriptos').DataTable({
@@ -367,12 +368,18 @@
                             btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm"></span> Consultando...');
 
                             $.get(`/agente/inscriptosExternos/curso/<%= cursoLocal.idOfertaOficial %>/consultar`, function (res) {
-                                if (res.nuevos && res.nuevos.length > 0) {
-                                    temporalNuevos = res.nuevos;
+                                temporalNuevos = res.nuevos || [];
+                                temporalIncompletos = res.incompletos || 0;
+                                if (temporalNuevos.length > 0 || temporalIncompletos > 0) {
                                     $('#listaPendientes').empty();
-                                    res.nuevos.forEach(n => {
+                                    temporalNuevos.forEach(n => {
                                         $('#listaPendientes').append(`<tr><td>${n[0]}</td><td>${n[1]}</td><td>${n[3]}</td></tr>`);
                                     });
+                                    if (temporalIncompletos > 0) {
+                                        $('#listaPendientes').append(`<tr><td colspan="3" class="text-warning small">
+                                            + ${temporalIncompletos} inscripto/s ya guardado/s con datos incompletos: se van a completar desde su ficha en ABC.
+                                        </td></tr>`);
+                                    }
                                     $('#seccionPendientes').removeClass('d-none');
                                 } else {
                                     Swal.fire({
@@ -382,11 +389,11 @@
                                         confirmButtonColor: '#0d6efd'
                                     });
                                 }
-                            }).fail(function () {
+                            }).fail(function (xhr) {
                                 Swal.fire({
                                     icon: 'error',
                                     title: 'Error',
-                                    text: 'No se pudo consultar el ABC. Intente nuevamente.',
+                                    text: xhr.responseJSON?.error || 'No se pudo consultar el ABC. Intente nuevamente.',
                                     confirmButtonColor: '#dc3545'
                                 });
                             }).always(() => {
@@ -397,7 +404,7 @@
                         // ===== VINCULAR INSCRIPTOS =====
 
                         $('#btnVincularAhora').click(function () {
-                            const cantidadInscriptos = temporalNuevos.length;
+                            const cantidadInscriptos = temporalNuevos.length + temporalIncompletos;
                             const tiempoEstimado = Math.ceil(cantidadInscriptos * 2.5 / 60);
 
                             Swal.fire({
@@ -452,11 +459,22 @@
                             data: temporalNuevos
                         })
                             .done(function (res) {
+                                const fallidos = res.fallidos || [];
+                                const escapar = (t) => $('<div>').text(t || '').html();
+                                const detalleFallidos = fallidos.length
+                                    ? `<div class="alert alert-warning text-start small mt-3 mb-0">
+                                           <strong>${fallidos.length} ficha/s no se pudieron leer</strong> y no se guardaron.
+                                           Se reintentan en la próxima sincronización.
+                                           <ul class="mb-0 mt-1">${fallidos.map(f => `<li>${escapar(f.nombre || f.id)}: ${escapar(f.motivo)}</li>`).join('')}</ul>
+                                       </div>`
+                                    : '';
                                 Swal.fire({
-                                    icon: 'success',
-                                    title: '¡Vinculación exitosa!',
+                                    icon: fallidos.length ? 'warning' : 'success',
+                                    title: fallidos.length ? 'Sincronización con avisos' : '¡Vinculación exitosa!',
                                     html: `
-                    <p class="mb-0">Se sincronizaron <strong>${res.count || temporalNuevos.length}</strong> inscriptos correctamente</p>
+                    <p class="mb-0">Se agregaron <strong>${res.count || 0}</strong> inscripto/s nuevo/s</p>
+                    ${res.completados ? `<p class="mb-0">Se completaron los datos de <strong>${res.completados}</strong> inscripto/s</p>` : ''}
+                    ${detalleFallidos}
                 `,
                                     confirmButtonColor: '#198754',
                                     confirmButtonText: 'Ver lista actualizada'

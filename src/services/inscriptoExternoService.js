@@ -5,35 +5,46 @@ const sesionService = require('./sesionService');
 
 class InscriptoExternoService {
 
+    // Lista de inscriptos de una oferta tal como la devuelve ABC (filas de aaData).
+    // Una lista vacía es una respuesta válida (curso sin inscriptos); si ABC no devuelve
+    // una lista (sesión vencida, HTML, error), se reintenta una vez con login nuevo y,
+    // si sigue fallando, se lanza un error en lugar de devolver [] como si no hubiera nadie.
     async listarCursantes(idInscripcion, idCurso) {
-    await sesionService.asegurarSesion();
+        const esLista = (data) => Boolean(data && typeof data === 'object' && Array.isArray(data.aaData));
 
-    try {
-        await inscriptoExternoRepo.sincronizarFiltros(idInscripcion, idCurso);
-        let response = await inscriptoExternoRepo.getRawCursantes(idInscripcion, idCurso);
+        const pedir = async (forzarLogin) => {
+            await sesionService.asegurarSesion(forzarLogin);
+            await inscriptoExternoRepo.sincronizarFiltros(idInscripcion, idCurso);
+            const response = await inscriptoExternoRepo.getRawCursantes(idInscripcion, idCurso);
+            return response.data;
+        };
 
-        // Si la respuesta viene vacía o como HTML (sesión expirada)
-        if (!response.data?.aaData || response.data.aaData.length === 0 || typeof response.data === 'string') {
-            throw new Error('Respuesta inválida, forzando renovación de sesión');
+        let data = null;
+        try {
+            data = await pedir(false);
+        } catch (error) {
+            console.log('⚠️ listarCursantes falló:', error.message);
         }
 
-        const rawData = response.data.aaData;
-        return rawData.sort((a, b) =>
-            a[1].localeCompare(b[1], 'es', { sensitivity: 'base' })
-        );
+        if (!esLista(data)) {
+            console.log('🔄 Re-intentando listarCursantes con sesión nueva...');
+            data = await pedir(true);
+        }
 
-    } catch (err) {
-        console.log('🔄 Re-intentando listarCursantes por posible sesión expirada...');
-        await sesionService.asegurarSesion(true);
-        await inscriptoExternoRepo.sincronizarFiltros(idInscripcion, idCurso);
-        const response = await inscriptoExternoRepo.getRawCursantes(idInscripcion, idCurso);
+        if (!esLista(data)) {
+            throw new Error('El sitio oficial no devolvió la lista de inscriptos. Probá de nuevo en unos minutos.');
+        }
 
-        const rawData = response.data?.aaData || [];
-        return rawData.sort((a, b) =>
-            a[1].localeCompare(b[1], 'es', { sensitivity: 'base' })
+        const filas = data.aaData;
+        const total = Number(data.iTotalDisplayRecords ?? data.iTotalRecords);
+        if (Number.isFinite(total) && total > filas.length) {
+            throw new Error(`El sitio oficial informa ${total} inscriptos pero devolvió solo ${filas.length}. No se sincronizó para no dejar a nadie afuera.`);
+        }
+
+        return filas.sort((a, b) =>
+            String(a[1] || '').localeCompare(String(b[1] || ''), 'es', { sensitivity: 'base' })
         );
     }
-}
 
     async probarFichaDocente(idDocente) {
         try {

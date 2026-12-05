@@ -75,9 +75,14 @@
                                             <select
                                                 class="form-select form-select-sm bg-dark border-secondary text-white select-calificacion"
                                                 data-id-inscripcion="<%= inscripto.idInscripcionOficial %>">
-                                                <% const opciones = ['Sin Calificar', 'Aprobado', 'Desaprobado', 'Ausente', 'Aprobó', 'Asistió', 'No acreditó', 'Baja de Inscripción']; %>
+                                                <%
+                                                    // Los mismos valores que ABC. Aprobado/Desaprobado son de una versión vieja
+                                                    // y ABC no los tiene: se muestran como su equivalente para no perder la nota.
+                                                    const opciones = ['Asistió', 'No acreditó', 'Aprobó', 'Ausente', 'Sin Calificar', 'Baja de Inscripción'];
+                                                    const calActual = ({ 'Aprobado': 'Aprobó', 'Desaprobado': 'No acreditó' })[inscripto.calificacion] || inscripto.calificacion || 'Sin Calificar';
+                                                %>
                                                 <% opciones.forEach(opcion => { %>
-                                                    <option value="<%= opcion %>" <%= (inscripto.calificacion === opcion ? 'selected' : '') %>><%= opcion %></option>
+                                                    <option value="<%= opcion %>" <%= (calActual === opcion ? 'selected' : '') %>><%= opcion %></option>
                                                 <% }) %>
                                             </select>
                                         </td>

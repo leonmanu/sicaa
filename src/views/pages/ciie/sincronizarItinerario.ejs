@@ -208,7 +208,11 @@
                             fila.classList.remove('fila-en-curso');
                             if (data.ok) {
                                 fila.classList.add('fila-ok');
-                                celda.innerHTML = `<i class="bi bi-check-circle-fill text-success me-1"></i>+${data.nuevos} nuevo/s (${data.totalEnAbc} en total)`;
+                                const extras = [];
+                                if (data.completados) extras.push(`${data.completados} completado/s`);
+                                if (data.fallidos) extras.push(`<span class="text-warning">${data.fallidos} ficha/s sin poder leer: se reintentan en la próxima sincronización</span>`);
+                                celda.innerHTML = `<i class="bi bi-check-circle-fill text-success me-1"></i>+${data.nuevos} nuevo/s (${data.totalEnAbc} en total)`
+                                    + (extras.length ? `<br><small>${extras.join(' · ')}</small>` : '');
                             } else {
                                 fila.classList.add('fila-error');
                                 celda.innerHTML = `<i class="bi bi-x-circle-fill text-danger me-1"></i>${data.error}`;

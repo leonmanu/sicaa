@@ -95,6 +95,11 @@
     .switch-asistencia[data-estado="Ausente"] .switch-slider { transform: translateX(100%); background: var(--bs-danger); }
     .switch-asistencia[data-estado="Ausente"] .opt-a { color: white; }
 
+    /* Sin posibilidad de llegar al 80 %: fila apagada y nombre tachado; switch y select bloqueados */
+    .fila-sin-posibilidad > td { opacity: .5; }
+    .fila-sin-posibilidad .nombre-cursante,
+    .inscripto-card.sin-posibilidad h6 { text-decoration: line-through; }
+    .inscripto-card.sin-posibilidad { opacity: .55; }
     .inscripto-card:hover {
         border-color: var(--bs-warning) !important;
         transform: translateY(-2px);
@@ -198,9 +203,10 @@
                                         </button>
                                     </div>
                                 </th>
-                                <th class="border-end border-info" rowspan="2" style="min-width: 50px; vertical-align: middle;">
-                                    <i class="bi bi-percent me-1 text-info"></i>
-                                    <div class="text-info small">Asist.</div>
+                                <th class="border-end border-info" rowspan="2" style="min-width: 70px; vertical-align: middle;"
+                                    title="Para aprobar hace falta el <%= porcentajeMinimo %> % de asistencia: <%= minimoPresentes %> de <%= totalEncuentros %> encuentros">
+                                    <div class="text-info small fw-bold">Faltas</div>
+                                    <div class="text-muted" style="font-size: .7rem;">máx. <%= Math.max(totalEncuentros - minimoPresentes, 0) %></div>
                                 </th>
                                 <th class="bg-info bg-opacity-10" rowspan="2" style="min-width: 80px; vertical-align: middle;">
                                     <button class="btn btn-info btn-sm text-dark fw-bold" id="btnAbrirCalificaciones" <%= cursoCerrado ? 'disabled' : '' %>>
@@ -236,11 +242,11 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <% inscriptosLocales.forEach(il => { 
-                                const registrosValidos = (il.asistencia || []).filter(a => a.estado === 'Presente' || a.estado === 'Ausente');
-                                const presentes = registrosValidos.filter(a => a.estado === 'Presente').length;
-                                const totalProcesados = registrosValidos.length;
-                                const porcentaje = totalProcesados > 0 ? Math.round((presentes / totalProcesados) * 100) : 0;
+                            <% inscriptosLocales.forEach(il => {
+                                const pres = presentismoPorInscripto[il.idInscripcionOficial] || { ausentes: 0, faltasPermitidas: 0, sinPosibilidad: false };
+                                // verde: con margen · amarillo: en el límite (una falta más y queda afuera) · rojo: sin posibilidad
+                                const colorFaltas = pres.sinPosibilidad ? 'text-danger'
+                                    : (pres.ausentes >= pres.faltasPermitidas && totalEncuentros > 0 ? 'text-warning' : 'text-success');
 
                                 let calBadge = 'bg-secondary';
                                 const cal = il.calificacion || 'Sin Calificar';
@@ -250,10 +256,13 @@
                                 if(cal === 'Ausente') calBadge = 'bg-warning text-dark';
                                 if(cal === 'Baja de Inscripción') calBadge = 'bg-dark border border-secondary';
                             %>
-                                <tr>
+                                <tr class="<%= pres.sinPosibilidad ? 'fila-sin-posibilidad' : '' %>">
                                     <td class="sticky-col p-3 text-start border-end border-warning">
                                         <div class="fw-bold fs-6 nombre-cursante"><%= il.apellido %>, <%= il.nombres %></div>
                                         <small class="text-warning"><i class="bi bi-credit-card me-1"></i><%= il.dni %></small>
+                                        <% if (pres.sinPosibilidad) { %>
+                                            <div><span class="badge bg-danger bg-opacity-75 mt-1" style="font-size: .65rem;">No llega al <%= porcentajeMinimo %> %</span></div>
+                                        <% } %>
                                     </td>
                                     <% encOrdenados.forEach(enc => { 
                                         const reg = (il.asistencia || []).find(e => e.encuentroId.toString() === enc._id.toString());
@@ -274,8 +283,9 @@
                                         </td>
                                     <% } %>
 
-                                    <td class="text-info fw-bold fs-5 border-start border-info bg-dark col-porcentaje">
-                                        <%= porcentaje %>%
+                                    <td class="fw-bold fs-5 border-start border-info bg-dark col-porcentaje <%= colorFaltas %>"
+                                        title="<%= pres.ausentes %> falta/s de <%= pres.faltasPermitidas %> permitida/s · <%= pres.presentes %> presente/s de <%= totalEncuentros %> encuentros">
+                                        <%= pres.ausentes %><small class="text-muted fs-6">/<%= pres.faltasPermitidas %></small>
                                     </td>
                                     <td class="py-2 border-start border-info">
                                         <span class="badge <%= calBadge %> px-2 py-2" style="font-size: 0.7rem;"><%= cal %></span>
@@ -512,6 +522,31 @@
             let calificacionesTemp = {};
 
             const OPCIONES_CAL = ['Asistió', 'No acreditó', 'Aprobó', 'Ausente', 'Sin Calificar', 'Baja de Inscripción'];
+            // A quien no llega al 80 % solo se le permiten estas (el servidor rechaza el resto).
+            const OPCIONES_SIN_POSIBILIDAD = ['Ausente', 'Baja de Inscripción'];
+
+            // Regla del 80 % (la misma que src/utils/presentismo.js en el servidor).
+            const PRESENTISMO = {
+                total: <%- JSON.stringify(totalEncuentros) %>,
+                minimo: <%- JSON.stringify(minimoPresentes) %>,
+                porcentaje: <%- JSON.stringify(porcentajeMinimo) %>,
+                encuentros: new Set(<%- JSON.stringify(encuentros.map(e => String(e._id))) %>),
+                sinPosibilidad: <%- JSON.stringify(Object.fromEntries(Object.entries(presentismoPorInscripto).map(([id, p]) => [id, p.sinPosibilidad]))) %>
+            };
+
+            // ¿Ponerle Presente en este encuentro todavía le sirve para llegar al mínimo?
+            // Se cuentan las faltas de los demás encuentros: si aun con presente en todos
+            // los restantes no llega, este encuentro queda bloqueado.
+            function bloqueadoEnEncuentro(ins, encuentroId) {
+                if (!PRESENTISMO.total) return false;
+                const ausentesOtros = (ins.asistencia || []).filter(r =>
+                    r.estado === 'Ausente' &&
+                    PRESENTISMO.encuentros.has(String(r.encuentroId)) &&
+                    String(r.encuentroId) !== String(encuentroId)
+                ).length;
+                return (PRESENTISMO.total - ausentesOtros) < PRESENTISMO.minimo;
+            }
+            let bloqueadosEncuentro = new Set();
 
             // --- 1. GESTIÓN DE ENCUENTROS ---
 
@@ -592,9 +627,15 @@
                     fecha: $(this).data('encuentro-fecha')
                 };
                 asistenciasTemp = {};
+                bloqueadosEncuentro = new Set();
                 inscriptosData.forEach(ins => {
                     const reg = (ins.asistencia || []).find(e => e.encuentroId.toString() === encuentroActual.id.toString());
-                    asistenciasTemp[ins.idInscripcionOficial] = reg ? reg.estado : 'Ausente';
+                    if (bloqueadoEnEncuentro(ins, encuentroActual.id)) {
+                        // No llega al 80 %: no se le registra nada en este encuentro (no va en asistenciasTemp).
+                        bloqueadosEncuentro.add(String(ins.idInscripcionOficial));
+                    } else {
+                        asistenciasTemp[ins.idInscripcionOficial] = reg ? reg.estado : 'Ausente';
+                    }
                 });
                 hayCambiosSinGuardar = false;
                 actualizarEstadoBotonCerrar();
@@ -613,19 +654,23 @@
                     i.dni.includes(busqueda)
                 ).forEach(ins => {
                     const estado = asistenciasTemp[ins.idInscripcionOficial];
+                    const bloqueado = bloqueadosEncuentro.has(String(ins.idInscripcionOficial));
                     lista.append(`
-                        <div class="card bg-dark border-secondary mb-2 inscripto-card" data-idinscripcion="${ins.idInscripcionOficial}">
+                        <div class="card bg-dark border-secondary mb-2 inscripto-card ${bloqueado ? 'sin-posibilidad' : ''}" data-idinscripcion="${ins.idInscripcionOficial}"
+                             ${bloqueado ? `title="Ya no puede llegar al ${PRESENTISMO.porcentaje} % de asistencia"` : ''}>
                             <div class="card-body p-3">
                                 <div class="fila-cursante">
                                     <div>
                                         <h6 class="mb-1 fw-bold">${ins.apellido}, ${ins.nombres}</h6>
                                         <small class="text-warning"><i class="bi bi-credit-card me-1"></i>${ins.dni}</small>
+                                        ${bloqueado ? `<div><small class="text-danger"><i class="bi bi-slash-circle me-1"></i>No llega al ${PRESENTISMO.porcentaje} %</small></div>` : ''}
                                     </div>
+                                    ${bloqueado ? `<span class="badge bg-secondary">Sin registro</span>` : `
                                     <div class="switch-asistencia" data-estado="${estado}">
                                         <div class="switch-slider"></div>
                                         <div class="switch-option opt-p">Presente</div>
                                         <div class="switch-option opt-a">Ausente</div>
-                                    </div>
+                                    </div>`}
                                 </div>
                             </div>
                         </div>
@@ -636,6 +681,7 @@
 
             $(document).on('click', '.switch-asistencia', function() {
                 const idInscripcion = $(this).closest('.inscripto-card').data('idinscripcion');
+                if (bloqueadosEncuentro.has(String(idInscripcion))) return;
                 const nuevoEstado = $(this).attr('data-estado') === 'Presente' ? 'Ausente' : 'Presente';
                 asistenciasTemp[idInscripcion] = nuevoEstado;
                 $(this).attr('data-estado', nuevoEstado);
@@ -654,7 +700,9 @@
             $('#buscarInscripto').on('input', function() { renderizarInscriptos($(this).val()); });
 
             $('#btnMarcarTodosPresentes').click(() => {
-                Object.keys(asistenciasTemp).forEach(id => asistenciasTemp[id] = 'Presente');
+                Object.keys(asistenciasTemp).forEach(id => {
+                    if (!bloqueadosEncuentro.has(String(id))) asistenciasTemp[id] = 'Presente';
+                });
                 hayCambiosSinGuardar = true;
                 actualizarEstadoBotonCerrar();
                 renderizarInscriptos($('#buscarInscripto').val());
@@ -683,7 +731,16 @@
                         idOfertaOficial: "<%= cursoLocal.idOfertaOficial %>", 
                         asistencias: payload
                     }),
-                    success: () => location.reload(),
+                    success: (res) => {
+                        const bloqueados = res?.bloqueados || [];
+                        if (!bloqueados.length) return location.reload();
+                        // No debería pasar (la pantalla ya los bloquea), pero si el servidor corrigió algo, se avisa.
+                        Swal.fire({
+                            icon: 'info',
+                            title: 'Asistencia guardada',
+                            html: `No se registró la asistencia de quien ya no llega al ${PRESENTISMO.porcentaje} %:<br><small>${bloqueados.map(n => $('<div>').text(n).html()).join('<br>')}</small>`
+                        }).then(() => location.reload());
+                    },
                     error: () => { btn.prop('disabled', false).text('Guardar'); Swal.fire('Error', 'No se pudo guardar', 'error'); }
                 });
             });
@@ -692,10 +749,12 @@
 
             $('#btnAbrirCalificaciones').click(function() {
                 calificacionesTemp = {};
+                // Aprobado/Desaprobado son de una versión vieja (ABC no los tiene): se muestran como
+                // su equivalente para que al guardar no se pierda la nota.
+                const CALIFICACIONES_VIEJAS = { 'Aprobado': 'Aprobó', 'Desaprobado': 'No acreditó' };
                 inscriptosData.forEach(ins => {
-                    calificacionesTemp[ins.idInscripcionOficial] = OPCIONES_CAL.includes(ins.calificacion) 
-                        ? ins.calificacion 
-                        : 'Sin Calificar';
+                    const cal = CALIFICACIONES_VIEJAS[ins.calificacion] || ins.calificacion;
+                    calificacionesTemp[ins.idInscripcionOficial] = OPCIONES_CAL.includes(cal) ? cal : 'Sin Calificar';
                 });
                 hayCambiosSinGuardar = false;
                 actualizarEstadoBotonCerrar();
@@ -712,16 +771,19 @@
                     i.dni.includes(busqueda)
                 ).forEach(ins => {
                     const calActual = calificacionesTemp[ins.idInscripcionOficial];
-                    const options = OPCIONES_CAL.map(op => 
+                    const sinPosibilidad = Boolean(PRESENTISMO.sinPosibilidad[ins.idInscripcionOficial]);
+                    const opciones = sinPosibilidad ? OPCIONES_SIN_POSIBILIDAD : OPCIONES_CAL;
+                    const options = opciones.map(op =>
                         `<option value="${op}" ${op === calActual ? 'selected' : ''}>${op}</option>`
                     ).join('');
                     lista.append(`
-                        <div class="card bg-dark border-secondary mb-2">
+                        <div class="card bg-dark border-secondary mb-2 inscripto-card ${sinPosibilidad ? 'sin-posibilidad' : ''}">
                             <div class="card-body p-3">
                                 <div class="fila-cursante">
                                     <div>
                                         <h6 class="mb-1 fw-bold">${ins.apellido}, ${ins.nombres}</h6>
                                         <small class="text-warning"><i class="bi bi-credit-card me-1"></i>${ins.dni}</small>
+                                        ${sinPosibilidad ? `<div><small class="text-danger"><i class="bi bi-slash-circle me-1"></i>No llega al ${PRESENTISMO.porcentaje} %: queda Ausente</small></div>` : ''}
                                     </div>
                                     <select class="form-select bg-dark text-white border-secondary select-calificacion"
                                             data-idinscripcion="${ins.idInscripcionOficial}">
@@ -746,7 +808,11 @@
             $('#selectCalTodos').change(function() {
                 const valor = $(this).val();
                 if (!valor) return;
-                Object.keys(calificacionesTemp).forEach(id => calificacionesTemp[id] = valor);
+                Object.keys(calificacionesTemp).forEach(id => {
+                    // "Aplicar a todos" no pisa a quien no llega al 80 %, salvo con un valor permitido para ellos.
+                    if (PRESENTISMO.sinPosibilidad[id] && !OPCIONES_SIN_POSIBILIDAD.includes(valor)) return;
+                    calificacionesTemp[id] = valor;
+                });
                 hayCambiosSinGuardar = true;
                 actualizarEstadoBotonCerrar();
                 renderizarCalificaciones($('#buscarInscriptoCal').val());
@@ -780,10 +846,18 @@
                         idOfertaOficial: "<%= cursoLocal.idOfertaOficial %>",
                         calificaciones: payload
                     }),
-                    success: () => location.reload(),
-                    error: () => {
+                    success: (res) => {
+                        const rechazadas = res?.rechazadas || [];
+                        if (!rechazadas.length) return location.reload();
+                        Swal.fire({
+                            icon: 'info',
+                            title: 'Calificaciones guardadas',
+                            html: `Estas personas no llegan al ${PRESENTISMO.porcentaje} % de asistencia y quedaron como Ausente:<br><small>${rechazadas.map(n => $('<div>').text(n).html()).join('<br>')}</small>`
+                        }).then(() => location.reload());
+                    },
+                    error: (xhr) => {
                         btn.prop('disabled', false).text('Guardar');
-                        Swal.fire('Error', 'No se pudo guardar', 'error');
+                        Swal.fire('Error', xhr.responseJSON?.error || 'No se pudo guardar', 'error');
                     }
                 });
             });

@@ -9,177 +9,162 @@ const CuilHelper = require('../utils/cuilHelper');
 class InscriptoLocalService {
 
     
-   async _obtenerDetallesFormulario(idInscripcionOficial, idOfertaOficial) {
-    try {
-        console.log(`\n🔍 Buscando detalles:`);
-        console.log(`   - ID Inscripción: ${idInscripcionOficial}`);
-        console.log(`   - ID Curso: ${idOfertaOficial}`);
-        
-        const response = await inscriptoExternoService.getDetalleCursantePorIdInscripcion(
-            idInscripcionOficial,
-            idOfertaOficial
-        );
-        
-        const $ = cheerio.load(response.data);
+    // Lee la ficha del inscripto en ABC (moddocente.php) y devuelve sus campos,
+    // o null si no se pudo leer una ficha válida (error de red, sesión vencida,
+    // página de login, ficha sin CUIL). Nunca devuelve una ficha vacía como si fuera buena.
+    async _obtenerDetallesFormulario(idInscripcionOficial, idOfertaOficial) {
+        try {
+            const response = await inscriptoExternoService.getDetalleCursantePorIdInscripcion(
+                idInscripcionOficial,
+                idOfertaOficial
+            );
+            const html = typeof response?.data === 'string' ? response.data : '';
+            if (!html || html.includes('Inicio de Sesión')) return null;
 
-        // Extraer TODOS los inputs, selects y textareas
-        const todosDatos = {};
-        
-        console.log('\n=== TODOS LOS CAMPOS ENCONTRADOS ===');
-        
-        // Inputs
-        $('input').each((i, el) => {
-            const name = $(el).attr('name');
-            const value = $(el).val();
-            const type = $(el).attr('type');
-            
-            if (name) {
-                todosDatos[name] = value?.trim() || '';
-                console.log(`📝 input[${type}] "${name}": "${value}"`);
-            }
-        });
-        
-        // Selects (combos)
-        $('select').each((i, el) => {
-            const name = $(el).attr('name');
-            const value = $(el).find('option:selected').val();
-            const text = $(el).find('option:selected').text();
-            
-            if (name) {
-                todosDatos[name] = value?.trim() || '';
-                console.log(`📋 select "${name}": "${value}" (${text})`);
-            }
-        });
-        
-        // Textareas
-        $('textarea').each((i, el) => {
-            const name = $(el).attr('name');
-            const value = $(el).text();
-            
-            if (name) {
-                todosDatos[name] = value?.trim() || '';
-                console.log(`📄 textarea "${name}": "${value}"`);
-            }
-        });
-        
-        // console.log('\n=== RESUMEN ===');
-        // console.log(JSON.stringify(todosDatos, null, 2));
-        
-            return todosDatos;
-        
+            const $ = cheerio.load(html);
+            const datos = {};
+
+            $('input').each((i, el) => {
+                const name = $(el).attr('name');
+                if (name) datos[name] = ($(el).val() || '').trim();
+            });
+            $('select').each((i, el) => {
+                const name = $(el).attr('name');
+                if (name) datos[name] = ($(el).find('option:selected').val() || '').trim();
+            });
+            $('textarea').each((i, el) => {
+                const name = $(el).attr('name');
+                if (name) datos[name] = ($(el).text() || '').trim();
+            });
+
+            // El CUIL lo completa ABC (es de solo lectura en la ficha): si no está, no es una ficha válida.
+            const cuil = String(datos.cuil || '').replace(/\D/g, '');
+            if (cuil.length !== 11) return null;
+            datos.cuil = cuil;
+
+            return datos;
         } catch (error) {
-            console.error(`Error buscando detalle para ${idInscripcionOficial}:`, error.message);
-            return {};
+            console.error(`No se pudo leer la ficha de la inscripción ${idInscripcionOficial}:`, error.message);
+            return null;
         }
     }
 
+    // Datos personales que salen de la ficha de ABC (y, si está, de la fila de la lista).
+    _datosPersonalesDesdeFicha(detalles, raw = []) {
+        return {
+            cuil: detalles.cuil,
+            dni: CuilHelper.extraerDNI(detalles.cuil),
+            apellido: (detalles.apelnom || raw[1] || '').trim().toUpperCase(),
+            nombres: (detalles.nombres || '').trim().toUpperCase(),
+            fechaNacimiento: detalles.fechanac ? new Date(detalles.fechanac) : null,
+
+            domicilio: (detalles.domicilio || '').trim().toUpperCase(),
+            telefono: detalles.telefono || '',
+            email: (detalles.email || raw[3] || '').trim().toLowerCase(),
+            emailAlternativo: (detalles.emailalt || '').trim().toLowerCase(),
+
+            codigoCiudad: detalles.cbx_ciudad || '',
+            anioEgreso: detalles.anioegre || '',
+
+            iddocenteOficial: detalles.iddocente || '',
+            idCursoOficial: detalles.idcurso || '',
+            anioInscripcion: detalles.anio || '',
+            cohorte: detalles.cohorte || ''
+        };
+    }
+
+    // Agrega a la base local los inscriptos nuevos de ABC y completa los que quedaron
+    // guardados sin datos. Cada inscripto se guarda apenas se lee su ficha: si el proceso
+    // se corta, lo ya hecho queda guardado. Una ficha que no se puede leer no se guarda:
+    // se informa en `fallidos` y se reintenta en la próxima sincronización.
     async vincularColeccion(dataArray, idOfertaOficial, usuarioEmail) {
-        try {
-            console.log(`DEBUG - Procesando ${dataArray.length} inscriptos para el curso ${idOfertaOficial}`);
-            
-            const cursoLocal = await cursoLocalService.getPorIdOfertaOficial(idOfertaOficial);
-            
-            // Filtrar existentes
-            const existentes = await inscriptoLocalRepo.getPorCursoId(cursoLocal._id);
-            const idsExistentes = existentes.map(e => String(e.idInscripcionOficial));
-            const dataParaProcesar = dataArray.filter(raw => !idsExistentes.includes(String(raw[0])));
-            
-            if (dataParaProcesar.length === 0) {
-                return { message: "No hay nuevas inscripciones para vincular", count: 0 };
-            }
+        const cursoLocal = await cursoLocalService.getPorIdOfertaOficial(idOfertaOficial);
+        if (!cursoLocal) throw new Error('Curso no encontrado en la base local.');
 
-            console.log(`📥 Sincronizando detalles de ${dataParaProcesar.length} nuevos inscriptos...`);
-            console.log(`⚠️ Esto tomará aprox. ${Math.ceil(dataParaProcesar.length * 2.5 / 60)} minutos`);
+        const existentes = await inscriptoLocalRepo.getPorCursoId(cursoLocal._id);
+        const idsExistentes = new Set(existentes.map(e => String(e.idInscripcionOficial)));
 
-            const nuevosInscriptos = [];
-            
-            for (let i = 0; i < dataParaProcesar.length; i++) {
-                const raw = dataParaProcesar[i];
-                const idInscripcion = String(raw[0]);
-                
-                console.log(`[${i + 1}/${dataParaProcesar.length}] Procesando ${raw[1]}...`);
-                
-                const detallesExtra = await this._obtenerDetallesFormulario(
-                    idInscripcion,
-                    idOfertaOficial
-                );
+        const vistos = new Set();
+        const nuevos = (Array.isArray(dataArray) ? dataArray : []).filter(raw => {
+            const id = String(raw?.[0] ?? '');
+            if (!id || idsExistentes.has(id) || vistos.has(id)) return false;
+            vistos.add(id);
+            return true;
+        });
+        const incompletos = await inscriptoLocalRepo.getIncompletosPorCursoId(cursoLocal._id);
 
-                // Parsear fecha de nacimiento
-                let fechaNacimiento = null;
-                if (detallesExtra.fechanac) {
-                    fechaNacimiento = new Date(detallesExtra.fechanac);
-                }
+        const tareas = [
+            ...nuevos.map(raw => ({ tipo: 'nuevo', id: String(raw[0]), nombre: raw[1] || '', raw })),
+            ...incompletos.map(e => ({
+                tipo: 'completar',
+                id: String(e.idInscripcionOficial),
+                nombre: [e.apellido, e.nombres].filter(Boolean).join(', '),
+                _id: e._id
+            }))
+        ];
 
-                // Extraer DNI del CUIL
-                const cuil = detallesExtra.cuil || '';
-                const dni = CuilHelper.extraerDNI(cuil);
-
-                // --- NORMALIZACIÓN DE DATOS (Mayúsculas con tildes) ---
-                // Usamos .toUpperCase() que mantiene Á, É, Í, Ó, Ú y Ñ correctamente.
-                const apellidoNormalizado = (detallesExtra.apelnom || raw[1] || '').trim().toUpperCase();
-                const nombresNormalizados = (detallesExtra.nombres || '').trim().toUpperCase();
-
-                nuevosInscriptos.push({
-                    // IDs y referencias
-                    idInscripcionOficial: idInscripcion,
-                    cursoId: cursoLocal._id,
-                    idOfertaOficial: cursoLocal.idOfertaOficial,
-                    
-                    // Datos identificatorios normalizados
-                    cuil: cuil,
-                    dni: dni, 
-                    apellido: apellidoNormalizado,
-                    nombres: nombresNormalizados,
-                    fechaNacimiento: fechaNacimiento,
-                    
-                    // Datos de contacto (normalizamos email a minúscula por estándar)
-                    domicilio: (detallesExtra.domicilio || '').trim().toUpperCase(),
-                    telefono: detallesExtra.telefono || '',
-                    email: (detallesExtra.email || raw[3] || '').trim().toLowerCase(),
-                    emailAlternativo: (detallesExtra.emailalt || '').trim().toLowerCase(),
-                    
-                    // Datos de ubicación
-                    localidad: (raw[2] || '').trim().toUpperCase(),
-                    codigoCiudad: detallesExtra.cbx_ciudad || '',
-                    
-                    // Datos académicos
-                    anioEgreso: detallesExtra.anioegre || '',
-                    
-                    // Metadatos del ABC
-                    iddocenteOficial: detallesExtra.iddocente || '',
-                    idCursoOficial: detallesExtra.idcurso || '',
-                    anioInscripcion: detallesExtra.anio || '',
-                    cohorte: detallesExtra.cohorte || '',
-                    
-                    // Gestión del CIIE
-                    creadoPor: usuarioEmail,
-                    calificacion: 'Sin Calificar',
-                    encuentros: [], 
-                    totalEncuentros: 0,
-                    asistenciasPresentes: 0,
-                    porcentajeAsistencia: 0
-                });
-
-                // Pausa entre peticiones para no saturar el servidor oficial
-                if (i < dataParaProcesar.length - 1) {
-                    await Delay.random(1500, 3500);
-                }
-            }
-
-            const resultado = await inscriptoLocalRepo.saveMany(nuevosInscriptos);
-            
-            console.log(`✅ ${nuevosInscriptos.length} inscriptos sincronizados y normalizados correctamente`);
-            
-            return {
-                message: "Vinculación y sincronización exitosa",
-                count: nuevosInscriptos.length,
-                data: resultado
-            };
-            
-        } catch (error) {
-            console.error('Error en vincularColeccion:', error);
-            throw error;
+        const resultado = { count: 0, completados: 0, fallidos: [] };
+        if (tareas.length === 0) {
+            return { ...resultado, message: 'No hay inscriptos nuevos ni datos para completar.' };
         }
+
+        console.log(`📥 Curso ${idOfertaOficial}: ${nuevos.length} nuevo/s y ${incompletos.length} para completar.`);
+
+        for (let i = 0; i < tareas.length; i++) {
+            const tarea = tareas[i];
+            const detalles = await this._obtenerDetallesFormulario(tarea.id, idOfertaOficial);
+
+            if (!detalles) {
+                resultado.fallidos.push({ id: tarea.id, nombre: tarea.nombre, motivo: 'No se pudo leer la ficha en el sitio oficial.' });
+            } else {
+                const personales = this._datosPersonalesDesdeFicha(detalles, tarea.raw);
+                try {
+                    if (tarea.tipo === 'nuevo') {
+                        await inscriptoLocalRepo.crear({
+                            ...personales,
+                            idInscripcionOficial: tarea.id,
+                            cursoId: cursoLocal._id,
+                            idOfertaOficial: cursoLocal.idOfertaOficial,
+                            localidad: (tarea.raw[2] || '').trim().toUpperCase(),
+                            creadoPor: usuarioEmail,
+                            calificacion: 'Sin Calificar',
+                            encuentros: [],
+                            totalEncuentros: 0,
+                            asistenciasPresentes: 0,
+                            porcentajeAsistencia: 0
+                        });
+                        resultado.count += 1;
+                    } else {
+                        await inscriptoLocalRepo.actualizarDatosPersonales(tarea._id, personales);
+                        resultado.completados += 1;
+                    }
+                } catch (error) {
+                    if (error?.code === 11000) {
+                        // Otra sincronización lo guardó mientras tanto: no es un error.
+                        console.log(`ℹ️ La inscripción ${tarea.id} ya estaba guardada.`);
+                    } else {
+                        console.error(`Error guardando la inscripción ${tarea.id}:`, error.message);
+                        resultado.fallidos.push({ id: tarea.id, nombre: tarea.nombre, motivo: 'No se pudo guardar en la base local.' });
+                    }
+                }
+            }
+
+            // Pausa entre fichas para no saturar el sitio oficial.
+            if (i < tareas.length - 1) {
+                await Delay.random(1500, 3500);
+            }
+        }
+
+        console.log(`✅ Curso ${idOfertaOficial}: ${resultado.count} agregado/s, ${resultado.completados} completado/s, ${resultado.fallidos.length} sin poder leer.`);
+
+        const partes = [`${resultado.count} inscripto/s nuevo/s`];
+        if (resultado.completados) partes.push(`${resultado.completados} completado/s`);
+        if (resultado.fallidos.length) partes.push(`${resultado.fallidos.length} sin poder leer`);
+        return { ...resultado, message: partes.join(', ') + '.' };
+    }
+
+    async contarIncompletos(cursoId) {
+        return await inscriptoLocalRepo.contarIncompletosPorCursoId(cursoId);
     }
 
     async getIdInscripcionPorCursoId(ofertaId) {
@@ -361,17 +346,43 @@ class InscriptoLocalService {
         }
     }
 
+    // Guarda las calificaciones de un curso. A quien ya no puede llegar al 80 % de asistencia
+    // solo se le acepta "Ausente" o "Baja de Inscripción": cualquier otra se ignora.
     async putCalificacion(idOfertaOficial, calificaciones) {
-        try {        
-            
-            //console.log('Datos recibidos para nueva asistencia:', data);
+        try {
             const cursoLocal = await cursoLocalService.getPorIdOfertaOficial(idOfertaOficial);
             if (!cursoLocal) {
-                return res.status(404).json({ error: 'Curso no encontrado para la oferta oficial.' });
+                throw new Error('Curso no encontrado para la oferta oficial.');
             }
 
-            const resultado = await inscriptoLocalRepo.putCalificaciones(calificaciones);
-            return resultado;
+            const asistenciaService = require('./asistenciaService');
+            const presentismo = require('../utils/presentismo');
+            const contexto = await asistenciaService.contextoPresentismo(cursoLocal);
+            const porId = new Map(contexto.inscriptos.map(i => [String(i.idInscripcionOficial), i]));
+
+            const cambios = [];
+            const rechazadas = [];
+            for (const cal of (Array.isArray(calificaciones) ? calificaciones : [])) {
+                const ins = porId.get(String(cal.idInscripcionOficial));
+                if (!ins || !cal.calificacion || cal.calificacion === ins.calificacion) continue; // otro curso o sin cambio
+
+                const { sinPosibilidad } = presentismo.evaluar(ins, contexto.encuentros, contexto.total);
+                if (sinPosibilidad && !['Ausente', 'Baja de Inscripción'].includes(cal.calificacion)) {
+                    rechazadas.push(`${ins.apellido}, ${ins.nombres}`);
+                    continue;
+                }
+                // Una calificación puesta a mano deja de ser automática.
+                cambios.push({ _id: ins._id, calificacion: cal.calificacion, calificacionAutomatica: false });
+            }
+
+            await inscriptoLocalRepo.setCalificacionesPorId(cambios);
+            await asistenciaService.aplicarReglaPresentismo(cursoLocal);
+
+            return {
+                message: `${cambios.length} calificación/es guardada/s.`,
+                guardadas: cambios.length,
+                rechazadas
+            };
            
         } catch (error) {
             console.error('Error al guardar la calificación:', error);

@@ -40,9 +40,16 @@ const InscriptoLocalSchema = new mongoose.Schema({
     // Gestión del CIIE
     calificacion: { 
         type: String, 
-        enum: ['Sin Calificar', 'Aprobado', 'Desaprobado', 'Ausente'],
-        default: 'Sin Calificar' 
+        // Los mismos valores que el selector de calificación de ABC (cambiacali.php).
+        // "Aprobado" y "Desaprobado" son de una versión anterior: no existen en ABC; si
+        // aparecen en datos viejos se traducen a Aprobó / No acreditó (ver CALIFICACIONES_VIEJAS).
+        enum: ['Asistió', 'No acreditó', 'Aprobó', 'Ausente', 'Sin Calificar', 'Baja de Inscripción'],
+        default: 'Sin Calificar'
     },
+    // true cuando la calificación la puso el sistema (Ausente por no llegar al 80 % de
+    // asistencia). Si después se corrige una falta y vuelve a tener posibilidad, solo se
+    // revierte la calificación si fue automática.
+    calificacionAutomatica: { type: Boolean, default: false },
     
     // Asistencia por encuentros
     asistencia: [{

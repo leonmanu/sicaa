@@ -76,6 +76,37 @@ class InscriptoLocalRepo {
         return resultado.modifiedCount;
     }
 
+    async crear(data) {
+        return await InscriptoLocal.create(data);
+    }
+
+    // Solo pisa los campos que se le pasan (datos personales leídos de la ficha de ABC);
+    // calificación, asistencia y demás datos del CIIE no se tocan.
+    async actualizarDatosPersonales(id, datos) {
+        return await InscriptoLocal.findByIdAndUpdate(id, { $set: datos }, { new: true }).lean();
+    }
+
+    // Inscriptos guardados sin CUIL: la ficha de ABC no se pudo leer cuando se los agregó.
+    // ($in con null también encuentra los que no tienen el campo).
+    // cambios: [{ _id, calificacion, calificacionAutomatica }]
+    async setCalificacionesPorId(cambios = []) {
+        if (!cambios.length) return null;
+        return await InscriptoLocal.bulkWrite(cambios.map(c => ({
+            updateOne: {
+                filter: { _id: c._id },
+                update: { $set: { calificacion: c.calificacion, calificacionAutomatica: Boolean(c.calificacionAutomatica) } }
+            }
+        })));
+    }
+
+    async getIncompletosPorCursoId(cursoId) {
+        return await InscriptoLocal.find({ cursoId, cuil: { $in: [null, ''] } }).lean();
+    }
+
+    async contarIncompletosPorCursoId(cursoId) {
+        return await InscriptoLocal.countDocuments({ cursoId, cuil: { $in: [null, ''] } });
+    }
+
     async getPorCursoId(cursoId) {
         try {
             const inscripciones = await InscriptoLocal.find({ cursoId }).lean();

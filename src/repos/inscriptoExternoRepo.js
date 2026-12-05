@@ -22,7 +22,9 @@ class inscriptoExternoRepo {
                 qi,
                 sEcho: 1,
                 iDisplayStart: 0,
-                iDisplayLength: 100
+                // Antes era 100 y un curso más grande perdía a los últimos sin avisar.
+                // listarCursantes compara contra el total que informa ABC.
+                iDisplayLength: 1000
             },
             headers: {
                 'X-Requested-With': 'XMLHttpRequest',

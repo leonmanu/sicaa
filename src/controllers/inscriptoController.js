@@ -4,6 +4,7 @@ const cursoLocalService = require('../services/cursoLocalService')
 const encuentroService = require('../services/encuentroService')
 const asistenciaService = require('../services/asistenciaService')
 const QRCode = require('qrcode')
+const presentismo = require('../utils/presentismo')
 
 const viewInscripto = async (req, res) => {
     try{
@@ -100,15 +101,27 @@ const viewAsistencia = async (req, res) => {
         const { idOfertaOficial } = req.params
 
         const cursoLocal = await cursoLocalService.getPorIdOfertaOficial(idOfertaOficial)
-        const inscriptosLocales = await inscriptoLocalService.getPorCursoId(cursoLocal._id)
 
+        // Antes de mostrar, se aplica la regla del 80 %: cubre cambios hechos por otros
+        // caminos (encuentros agregados o borrados, datos anteriores a la regla).
+        await asistenciaService.aplicarReglaPresentismo(cursoLocal)
+
+        const inscriptosLocales = await inscriptoLocalService.getPorCursoId(cursoLocal._id)
         const encuentros = await encuentroService.getPorCursoId(cursoLocal._id)
 
-        //const inscriptosLocales = await inscriptoLocalService.getPorCursoId(cursoLocal._id)
+        const totalEncuentros = presentismo.totalEncuentros(cursoLocal, encuentros)
+        const presentismoPorInscripto = {}
+        inscriptosLocales.forEach(il => {
+            presentismoPorInscripto[il.idInscripcionOficial] = presentismo.evaluar(il, encuentros, totalEncuentros)
+        })
 
-        res.render('pages/cursante/asistencia', { 
+        res.render('pages/cursante/asistencia', {
             encuentros,
             inscriptosLocales,          // Para comparar quién ya tiene pareja
+            presentismoPorInscripto,
+            totalEncuentros,
+            minimoPresentes: presentismo.minimoPresentes(totalEncuentros),
+            porcentajeMinimo: presentismo.PORCENTAJE_MINIMO,
             cursoLocal,                 // Para llenar el <select> del modal
             title: "Sincronización de Inscripto",
             user: req.user
@@ -146,16 +159,20 @@ const getExternosPorIdOfertaOficial = async (req, res) => {
         
         const nuevos = inscriptosRaw.filter(ins => !inscriptoLocal.includes(String(ins[0])));
 
+        // Ya guardados pero sin datos de la ficha (se completan al sincronizar).
+        const incompletos = await inscriptoLocalService.contarIncompletos(cursoLocal._id);
+
         // 4. Respondemos con JSON (Importante: res.json en lugar de res.send)
-        res.json({ 
-            nuevos, 
-            totalEnAbc: inscriptosRaw.length 
+        res.json({
+            nuevos,
+            incompletos,
+            totalEnAbc: inscriptosRaw.length
         });
 
     } catch (error) {
         console.error('Error en listar inscriptos:', error.message);
         // En una petición AJAX, respondemos con un status de error y JSON, NO redirect
-        res.status(500).json({ error: 'No se pudo obtener la lista del ABC.' });
+        res.status(500).json({ error: error.message || 'No se pudo obtener la lista del ABC.' });
     }
 }
 
@@ -173,19 +190,19 @@ const vincularCursantes = async (req, res) => {
         
         // No es estrictamente necesario el flash en AJAX si vas a hacer location.reload(),
         // pero lo dejamos por si acaso.
-        req.flash('success', `Se vincularon ${resultado.count} nuevos inscriptos.`);
-
-        return res.status(200).json({ 
-            success: true, 
+        return res.status(200).json({
+            success: true,
             message: resultado.message,
-            count: resultado.count
+            count: resultado.count,
+            completados: resultado.completados,
+            fallidos: resultado.fallidos
         });
 
     } catch (error) {
         console.error('Error al vincular cursantes:', error);
-        return res.status(500).json({ 
-            success: false, 
-            message: 'Error interno al procesar la vinculación.' 
+        return res.status(500).json({
+            success: false,
+            error: error.message || 'Error interno al procesar la vinculación.'
         });
     }
 }
@@ -224,15 +241,16 @@ const putCalificacion = async (req, res) => {
         // Aquí deberías llamar a un método en tu service para procesar estas calificaciones
         // Ejemplo: await inscriptoLocalService.actualizarCalificaciones(calificaciones);
         const resultado = await inscriptoLocalService.putCalificacion(idOfertaOficial, calificaciones);
-        return res.status(200).json({ 
-            success: true, 
-            message: resultado.message
+        return res.status(200).json({
+            success: true,
+            message: resultado.message,
+            rechazadas: resultado.rechazadas
         });
     } catch (error) {
         console.error('Error al guardar calificaciones:', error);
         return res.status(500).json({
             success: false,
-            message: 'Error interno al guardar las calificaciones.'
+            error: error.message || 'Error interno al guardar las calificaciones.'
         });
     }
 }

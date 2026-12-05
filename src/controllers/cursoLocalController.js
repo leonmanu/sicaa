@@ -439,11 +439,10 @@ const getSincronizarItinerarioStream = async (req, res) => {
             const inscripcionesLocalesIds = await inscriptoLocalService.getIdInscripcionPorCursoId(cursoLocal._id);
             const nuevos = inscriptosRaw.filter(ins => !inscripcionesLocalesIds.includes(String(ins[0])));
 
-            let vinculados = 0;
-            if (nuevos.length > 0) {
-                const resultado = await inscriptoLocalService.vincularColeccion(nuevos, idOfertaOficial, usuarioEmail);
-                vinculados = resultado.count ?? 0;
-            }
+            // Se llama siempre: además de agregar a los nuevos, completa a los que quedaron
+            // guardados sin datos de la ficha. Si no hay nada que hacer, vuelve enseguida.
+            const resultado = await inscriptoLocalService.vincularColeccion(nuevos, idOfertaOficial, usuarioEmail);
+            const vinculados = resultado.count ?? 0;
 
             nuevosTotal += vinculados;
             ok++;
@@ -455,6 +454,8 @@ const getSincronizarItinerarioStream = async (req, res) => {
                 nombrePropuesta: cursoLocal.nombrePropuesta,
                 totalEnAbc: inscriptosRaw.length,
                 nuevos: vinculados,
+                completados: resultado.completados || 0,
+                fallidos: (resultado.fallidos || []).length,
                 ok: true
             });
         } catch (error) {

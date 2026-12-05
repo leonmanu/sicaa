@@ -127,7 +127,13 @@
                                         </td>
                                         <td>
                                             <% const cal = item.calificacion || 'Sin Calificar'; %>
-                                            <% const claseCal = cal === 'Aprobado' ? 'bg-success' : (cal === 'Desaprobado' ? 'bg-danger' : (cal === 'Ausente' ? 'bg-secondary' : 'bg-warning text-dark')); %>
+                                            <%
+                                                // Valores de ABC (Aprobó, Asistió, No acreditó…) y los viejos (Aprobado, Desaprobado).
+                                                const claseCal = ['Aprobó', 'Aprobado'].includes(cal) ? 'bg-success'
+                                                    : (cal === 'Asistió' ? 'bg-primary'
+                                                    : (['No acreditó', 'Desaprobado'].includes(cal) ? 'bg-danger'
+                                                    : (['Ausente', 'Baja de Inscripción'].includes(cal) ? 'bg-secondary' : 'bg-warning text-dark')));
+                                            %>
                                             <span class="badge <%= claseCal %> badge-calificacion"><%= cal %></span>
                                         </td>
                                         <td style="font-size: 0.8rem;">
