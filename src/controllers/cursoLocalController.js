@@ -483,9 +483,16 @@ const getSincronizarItinerarioStream = async (req, res) => {
 // ─── Acreditación de seminarios combinados (formacionpermanente.abc.gob.ar) ───
 const getAcreditacionSeminarios = async (req, res) => {
     try {
+        let sinImprimir = [];
+        try {
+            sinImprimir = await acreditacionSeminariosService.getCertificadosSinImprimir(req.user.referenciaId);
+        } catch (error) {
+            console.error('Error al listar certificados de seminario sin imprimir:', error.message);
+        }
         return res.render('pages/ciie/acreditacionSeminarios', {
             user: req.user,
-            title: 'Acreditación de seminarios'
+            title: 'Acreditación de seminarios',
+            sinImprimir
         });
     } catch (error) {
         const message = error.message || 'No se pudo cargar la vista de acreditación de seminarios.';
@@ -509,7 +516,7 @@ const getAcreditacionSeminariosStream = async (req, res) => {
     const seminarios = await acreditacionSeminariosService.getSeminarios(ciieId);
     enviar({ tipo: 'inicio', total: seminarios.length });
 
-    const pendientes = await acreditacionSeminariosService.generarReporte(ciieId, (progreso) => {
+    const { pendientes, detectados } = await acreditacionSeminariosService.generarReporte(ciieId, (progreso) => {
         enviar({
             tipo: 'progreso',
             actual: progreso.actual,
@@ -524,6 +531,7 @@ const getAcreditacionSeminariosStream = async (req, res) => {
 
     enviar({
         tipo: 'fin',
+        detectados,
         pendientes: pendientes.map(p => ({
             idOfertaOficial: p.curso.idOfertaOficial,
             idCursoOriginal: p.curso.idCursoOriginal,
@@ -542,15 +550,15 @@ const getAcreditacionSeminariosStream = async (req, res) => {
 
 const postCertificarSeminario = async (req, res) => {
     try {
-        const { idCursoOriginal, aprobados, cantcerti } = req.body;
-        if (!idCursoOriginal || !aprobados) {
-            return res.status(400).json({ success: false, error: 'Faltan datos para certificar.' });
+        const { idOfertaOficial } = req.body || {};
+        if (!idOfertaOficial) {
+            return res.status(400).json({ success: false, error: 'Falta indicar el seminario.' });
         }
-        const resultado = await acreditacionSeminariosService.certificarUno(idCursoOriginal, aprobados, cantcerti);
+        const resultado = await acreditacionSeminariosService.certificarUno(idOfertaOficial, req.user.referenciaId, req.user);
         return res.json({ success: true, resultado });
     } catch (error) {
         console.error('Error en postCertificarSeminario:', error);
-        return res.status(500).json({ success: false, error: error.message || 'No se pudo certificar.' });
+        return res.status(error.statusCode || 500).json({ success: false, error: error.message || 'No se pudo certificar.' });
     }
 }
 

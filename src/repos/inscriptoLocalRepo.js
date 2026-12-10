@@ -76,6 +76,43 @@ class InscriptoLocalRepo {
         return resultado.modifiedCount;
     }
 
+    // Registra el certificado de seminario habilitado por ABC para esas inscripciones
+    // (por idInscripcionOficial). No pisa a quien ya estaba registrado: se conserva la
+    // primera fecha. Devuelve cuántas se registraron ahora.
+    async registrarCertificacionSeminario(idsInscripcionOficial, { registradoPor, origen, fecha = new Date() }) {
+        if (!idsInscripcionOficial?.length) return 0;
+        const resultado = await InscriptoLocal.updateMany(
+            {
+                idInscripcionOficial: { $in: idsInscripcionOficial.map(String) },
+                'certificacionSeminario.habilitado': { $ne: true }
+            },
+            {
+                $set: {
+                    'certificacionSeminario.habilitado': true,
+                    'certificacionSeminario.fecha': fecha,
+                    'certificacionSeminario.registradoPor': registradoPor || '',
+                    'certificacionSeminario.origen': origen
+                }
+            }
+        );
+        return resultado.modifiedCount;
+    }
+
+    // Cursos (de los indicados) con certificados de seminario habilitados que todavía no
+    // se imprimieron: [{ _id: cursoId, cantidad }].
+    async getSeminariosConCertificadosSinImprimir(cursoIds) {
+        return await InscriptoLocal.aggregate([
+            {
+                $match: {
+                    cursoId: { $in: cursoIds.map(id => new mongoose.Types.ObjectId(id)) },
+                    'certificacionSeminario.habilitado': true,
+                    'certificadoImpreso.impreso': { $ne: true }
+                }
+            },
+            { $group: { _id: '$cursoId', cantidad: { $sum: 1 } } }
+        ]);
+    }
+
     async crear(data) {
         return await InscriptoLocal.create(data);
     }

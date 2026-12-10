@@ -27,6 +27,22 @@ class CertificadoExternoRepo {
         return response.data;
     }
 
+    // Tabla de combinaciones.php: una fila por cursante del seminario en condiciones de
+    // certificar, con su estado ("Certificó" o no). idaprobados es el valor de #aprobados.
+    // Fila: [idInscripcion, nombre, dni, email, estado, enlaceImpresion]
+    async getPersonasCombinacion(idaprobados) {
+        const { client } = await sesionService.contexto();
+        const response = await client.get(
+            'https://formacionpermanente.abc.gob.ar/inscripcion/propuestas/datosinsccomb.php',
+            {
+                params: { idaprobados, sEcho: 1, iDisplayStart: 0, iDisplayLength: 1000 },
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                timeout: 30000
+            }
+        );
+        return response.data;
+    }
+
     // Dispara la misma acción que el botón "Certificar" de combinaciones.php.
     async certificar(aprobados, cantcerti, idcurso) {
         const { client } = await sesionService.contexto();

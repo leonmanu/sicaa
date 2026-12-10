@@ -457,13 +457,26 @@ class CursoLocalService {
             const cantidadAprobados = delCurso.filter(i => ['Aprobó', 'Aprobado'].includes(i.calificacion)).length;
             const cantidadCertificadosImpresos = delCurso.filter(i => i.certificadoImpreso?.impreso).length;
 
+            // Certificados a imprimir, según el tipo de curso:
+            //  - Extensión: no se imprime (se combina con un seminario en el sitio oficial).
+            //  - Seminario: solo los que ABC habilitó al combinar (certificacionSeminario).
+            //  - Resto: los aprobados.
+            const esSeminario = /^Seminario/i.test(this._sanitizeString(curso.dispositivo) || '');
+            const certificadosNoAplica = this._esExtensionDispositivo(curso.dispositivo);
+            const cantidadCertificadosHabilitados = esSeminario
+                ? delCurso.filter(i => i.certificacionSeminario?.habilitado).length
+                : cantidadAprobados;
+
             return {
                 ...curso,
                 encuentros: encuentrosDelCurso,
                 cantidadInscriptos: delCurso.length,
                 cantidadSinCalificar,
                 cantidadAprobados,
-                cantidadCertificadosImpresos
+                cantidadCertificadosImpresos,
+                esSeminario,
+                certificadosNoAplica,
+                cantidadCertificadosHabilitados
             };
         });
     }

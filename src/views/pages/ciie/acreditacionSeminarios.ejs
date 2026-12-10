@@ -21,6 +21,34 @@
             docentes en condiciones de certificar (no certifica nada todavía).
         </p>
 
+        <% const sinImp = typeof sinImprimir !== 'undefined' ? sinImprimir : []; %>
+        <% if (sinImp.length > 0) { %>
+            <% const totalSinImp = sinImp.reduce((s, x) => s + x.cantidad, 0); %>
+            <div class="card bg-dark border-warning shadow-sm mb-4">
+                <div class="card-body py-3">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <span class="fw-bold text-warning">
+                            <i class="bi bi-printer me-1"></i><%= totalSinImp %> certificado/s de seminario habilitado/s sin imprimir
+                        </span>
+                        <a class="btn btn-outline-warning btn-sm fw-bold" target="_blank" rel="noopener"
+                           href="/ciie/calificaciones/documentos?tipo=certificados&cursoIds=<%= sinImp.map(s => encodeURIComponent(s.idOfertaOficial)).join(',') %>">
+                            <i class="bi bi-printer me-1"></i>Imprimir todos
+                        </a>
+                    </div>
+                    <ul class="small text-muted mb-0">
+                        <% sinImp.forEach(s => { %>
+                            <li>
+                                <a class="link-light" target="_blank" rel="noopener"
+                                   href="/ciie/calificaciones/documentos?tipo=certificados&cursoIds=<%= encodeURIComponent(s.idOfertaOficial) %>"><%= s.nombrePropuesta %></a>
+                                (<%= s.anio ?? '-' %> • I<%= s.itinerario ?? 0 %>): <%= s.cantidad %>
+                            </li>
+                        <% }) %>
+                    </ul>
+                    <small class="text-muted d-block mt-2">Al imprimir se abren con los que faltan ya seleccionados; marcalos como impresos ahí para que dejen de aparecer.</small>
+                </div>
+            </div>
+        <% } %>
+
         <div class="card bg-dark border-secondary shadow-sm mb-4">
             <div class="card-body py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <span class="text-muted small">Puede tardar varios minutos: se consulta un seminario a la vez para no saturar el sitio oficial.</span>
@@ -145,17 +173,20 @@
                     btn.innerHTML = '<i class="bi bi-search me-1"></i>Generar reporte';
 
                     pendientesEncontrados = data.pendientes || [];
+                    const avisoDetectados = data.detectados > 0
+                        ? ` Además, ${data.detectados} certificado/s ya estaban habilitados en el sitio oficial y se registraron como pendientes de imprimir (recargá la página para verlos arriba).`
+                        : '';
 
                     if (pendientesEncontrados.length === 0) {
                         resumen.classList.remove('alert-info');
                         resumen.classList.add('alert-success');
-                        resumen.textContent = 'Listo: no hay ningún seminario con combinaciones pendientes de certificar en este momento.';
+                        resumen.textContent = 'Listo: no hay ningún seminario con combinaciones pendientes de certificar en este momento.' + avisoDetectados;
                         return;
                     }
 
                     resumen.classList.remove('alert-info');
                     resumen.classList.add('alert-warning');
-                    resumen.textContent = `Se encontraron ${pendientesEncontrados.length} seminario/s con combinaciones pendientes de certificar.`;
+                    resumen.textContent = `Se encontraron ${pendientesEncontrados.length} seminario/s con combinaciones pendientes de certificar.` + avisoDetectados;
 
                     document.getElementById('tbodyAcreditacion').innerHTML = pendientesEncontrados.map(renderFila).join('');
                     document.getElementById('bloqueResultados').classList.remove('d-none');
@@ -214,21 +245,36 @@
                     const response = await fetch('/ciie/acreditacion-seminarios/certificar', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            idCursoOriginal: chk.dataset.idcursooriginal,
-                            aprobados: chk.dataset.aprobados,
-                            cantcerti: chk.dataset.cantcerti
-                        })
+                        body: JSON.stringify({ idOfertaOficial: chk.value })
                     });
-                    const result = await response.json();
+                    const result = await response.json().catch(() => ({ error: 'Respuesta inesperada del servidor (¿se cerró la sesión?).' }));
                     if (!result.success) throw new Error(result.error || 'No se pudo certificar.');
 
-                    ok += 1;
-                    certificadosOk.push(chk.value);
-                    fila.classList.add('fila-ok');
-                    celda.innerHTML = `<i class="bi bi-check-circle-fill text-success me-1"></i>Certificado
-                        <a class="btn btn-link btn-sm p-0 ms-2 align-baseline" target="_blank" rel="noopener"
+                    const r = result.resultado || {};
+                    const linkImprimir = `<a class="btn btn-link btn-sm p-0 ms-2 align-baseline" target="_blank" rel="noopener"
                            href="${urlCertificados([chk.value])}"><i class="bi bi-printer me-1"></i>Imprimir</a>`;
+                    const escapar = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+                    if (!r.verificado) {
+                        // Se pidió, pero no se pudo comprobar: puede haber quedado hecho.
+                        errores += 1;
+                        certificadosOk.push(chk.value);
+                        fila.classList.add('fila-error');
+                        celda.innerHTML = `<i class="bi bi-question-circle-fill text-warning me-1"></i>${escapar(r.mensaje || 'Sin verificar.')} ${linkImprimir}`;
+                    } else if (r.faltan && r.faltan.length > 0) {
+                        errores += 1;
+                        if (r.certificados > 0) certificadosOk.push(chk.value);
+                        fila.classList.add('fila-error');
+                        celda.innerHTML = `<i class="bi bi-exclamation-triangle-fill text-warning me-1"></i>${r.certificados} certificado/s; ABC no certificó a: ${r.faltan.map(escapar).join(', ')}`
+                            + (r.certificados > 0 ? ` ${linkImprimir}` : '');
+                    } else {
+                        ok += 1;
+                        if (r.certificados > 0) certificadosOk.push(chk.value);
+                        fila.classList.add('fila-ok');
+                        celda.innerHTML = r.certificados > 0
+                            ? `<i class="bi bi-check-circle-fill text-success me-1"></i>${r.certificados} certificado/s (verificado en ABC) ${linkImprimir}`
+                            : `<i class="bi bi-info-circle-fill text-info me-1"></i>${escapar(r.mensaje || 'Nada para certificar.')}`;
+                    }
                 } catch (error) {
                     errores += 1;
                     fila.classList.add('fila-error');
@@ -244,7 +290,7 @@
             btn.disabled = false;
             resumen.classList.remove('alert-info');
             resumen.classList.add(errores > 0 ? 'alert-danger' : 'alert-success');
-            resumen.textContent = `Listo: ${ok} seminario/s certificados` + (errores > 0 ? `, ${errores} con error.` : '.');
+            resumen.textContent = `Listo: ${ok} seminario/s certificados y verificados` + (errores > 0 ? `, ${errores} con error o sin verificar (ver la columna Estado).` : '.');
 
             if (certificadosOk.length > 0) {
                 const btnImprimir = document.getElementById('btnImprimirCertificados');

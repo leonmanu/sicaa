@@ -72,6 +72,20 @@ const InscriptoLocalSchema = new mongoose.Schema({
         veces: { type: Number, default: 0 }
     },
 
+    // Solo para inscripciones de seminarios: el sitio oficial habilitó el certificado
+    // (combinó el seminario con 2 extensiones y figura "Certificó" en combinaciones.php).
+    // Lo decide ABC; acá se guarda cuándo se vio por primera vez, para distinguir los
+    // recién combinados de los viejos al imprimir.
+    //   origen: 'sicaa'   → certificado con el botón de SICAA
+    //           'abc'     → ya figuraba certificado en ABC al revisar (lo hizo alguien en el sitio)
+    //           'inicial' → carga inicial de los certificados anteriores a este registro
+    certificacionSeminario: {
+        habilitado: { type: Boolean, default: false },
+        fecha: Date,
+        registradoPor: String,
+        origen: { type: String, enum: ['sicaa', 'abc', 'inicial'] }
+    },
+
     observaciones: String,
     creadoPor: String
 }, { timestamps: true });

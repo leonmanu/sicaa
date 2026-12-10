@@ -98,7 +98,7 @@
                                     </select>
                                 </th>
                                 <th>
-                                    <select class="form-select form-select-sm filtro-columna" data-column="8" data-fijas="Pendientes|Parciales|Completos|Sin aprobados">
+                                    <select class="form-select form-select-sm filtro-columna" data-column="8" data-fijas="Pendientes|Parciales|Completos|Sin combinar|No se imprime|Sin aprobados">
                                         <option value="">Todos</option>
                                     </select>
                                 </th>
@@ -173,19 +173,29 @@
 
                                         <!-- Certificados impresos / aprobados (data-search: categoría para el filtro) -->
                                         <%
+                                            // En seminarios el total son los certificados que ABC habilitó al combinar;
+                                            // en el resto, los aprobados. Las extensiones no se imprimen.
                                             const aprobados = curso.cantidadAprobados ?? 0;
+                                            const aImprimir = curso.cantidadCertificadosHabilitados ?? aprobados;
                                             const impresos = curso.cantidadCertificadosImpresos ?? 0;
-                                            const categoriaCert = (aprobados === 0 && impresos === 0) ? 'Sin aprobados'
+                                            const categoriaCert = curso.certificadosNoAplica ? 'No se imprime'
+                                                : (curso.esSeminario && aImprimir === 0 && aprobados > 0) ? 'Sin combinar'
+                                                : (aImprimir === 0 && impresos === 0) ? 'Sin aprobados'
                                                 : impresos === 0 ? 'Pendientes'
-                                                : impresos < aprobados ? 'Parciales'
+                                                : impresos < aImprimir ? 'Parciales'
                                                 : 'Completos';
                                             const claseCert = { 'Sin aprobados': 'bg-secondary', Pendientes: 'bg-danger', Parciales: 'bg-warning text-dark', Completos: 'bg-success' }[categoriaCert];
+                                            const detalleTotal = curso.esSeminario ? 'habilitados por ABC' : 'aprobados';
                                         %>
                                         <td data-search="<%= categoriaCert %>">
                                             <% if (categoriaCert === 'Sin aprobados') { %>
                                                 <small class="text-muted">—</small>
+                                            <% } else if (categoriaCert === 'No se imprime') { %>
+                                                <small class="text-muted" title="Las extensiones no se imprimen: se combinan con un seminario en el sitio oficial.">No se imprime</small>
+                                            <% } else if (categoriaCert === 'Sin combinar') { %>
+                                                <small class="text-muted" title="<%= aprobados %> aprobado/s; el sitio oficial todavía no habilitó ningún certificado (falta combinar con extensiones).">Sin combinar</small>
                                             <% } else { %>
-                                                <span class="badge <%= claseCert %>" title="<%= categoriaCert %>: <%= impresos %> impresos de <%= aprobados %> aprobados"><i class="bi bi-printer me-1"></i><%= impresos %>/<%= aprobados %></span>
+                                                <span class="badge <%= claseCert %>" title="<%= categoriaCert %>: <%= impresos %> impresos de <%= aImprimir %> <%= detalleTotal %>"><i class="bi bi-printer me-1"></i><%= impresos %>/<%= aImprimir %></span>
                                             <% } %>
                                         </td>
 

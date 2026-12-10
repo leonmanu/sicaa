@@ -73,6 +73,34 @@ class CertificadoExternoService {
         };
     }
 
+    // Estado de la combinación de un seminario, persona por persona (solo lectura).
+    // Devuelve el estado general de combinaciones.php más:
+    //   personas: [{ idInscripcionOficial, nombre, dni, certifico }]
+    // Si ABC no devuelve la tabla (sesión vencida, error) se lanza un error en vez de
+    // devolver [] como si nadie estuviera en condiciones.
+    async leerCombinacion(idOfertaOficial, idCursoOriginal) {
+        const html = await certificadoExternoRepository.getCombinaciones(idOfertaOficial, idCursoOriginal);
+        if (typeof html !== 'string' || cheerio.load(html)('#aprobados').length === 0) {
+            throw new Error('El sitio oficial no devolvió la página de combinaciones.');
+        }
+        const estado = this.parseEstadoCombinaciones(html);
+        const idaprobados = this._parseAprobadosCombinados(html);
+        if (!idaprobados) return { ...estado, personas: [] };
+
+        const data = await certificadoExternoRepository.getPersonasCombinacion(idaprobados);
+        if (!data || typeof data !== 'object' || !Array.isArray(data.aaData)) {
+            throw new Error('El sitio oficial no devolvió la lista de la combinación.');
+        }
+        const personas = data.aaData.map(f => ({
+            idInscripcionOficial: String(f[0] ?? '').trim(),
+            nombre: String(f[1] ?? '').trim(),
+            dni: String(f[2] ?? '').replace(/\D/g, ''),
+            estadoAbc: String(f[4] ?? '').trim(),
+            certifico: /^certific/i.test(String(f[4] ?? '').trim())
+        })).filter(p => p.idInscripcionOficial);
+        return { ...estado, personas };
+    }
+
     _parseDatosAdministrativos(texto = '') {
         const text = this._normalizeText(texto);
         return {

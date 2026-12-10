@@ -46,6 +46,8 @@ class inscriptoExternoRepo {
             `${URLS.BASE_URL}/propuestas/cambiacali.php`,
             params.toString(),
             {
+                // Sin límite, si ABC se cuelga el envío queda trabado para siempre.
+                timeout: 30000,
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
                     'X-Requested-With': 'XMLHttpRequest',

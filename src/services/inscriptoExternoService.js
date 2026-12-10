@@ -87,7 +87,7 @@ class InscriptoExternoService {
 
     async cambiarNota(idInscripcion, nota, idCursoBase) {
         await sesionService.asegurarSesion();
-        let response = await inscriptoExternoRepo.actualizarCalificacion(idInscripcion, nota, idCursoBase);
+        let response = await this._postNotaConReintento(idInscripcion, nota, idCursoBase);
 
         // Reintento solo si ABC devolvió la página de login. Antes se reintentaba ante
         // cualquier respuesta de texto, y eso podía mandar cada nota dos veces con un login extra.
@@ -95,10 +95,52 @@ class InscriptoExternoService {
             console.log('🔄 Re-intentando cambiarNota por sesión expirada...');
             sesionService.invalidarSesion();
             await sesionService.asegurarSesion(true);
-            response = await inscriptoExternoRepo.actualizarCalificacion(idInscripcion, nota, idCursoBase);
+            response = await this._postNotaConReintento(idInscripcion, nota, idCursoBase);
         }
 
+        this._revisarRespuestaNota(response?.data, idInscripcion, nota);
         return response;
+    }
+
+    // Poner una nota es repetible sin riesgo (mandar "Aprobó" dos veces deja "Aprobó"), así que
+    // ante un corte de red pasajero o un error del servidor de ABC se reintenta una vez antes de
+    // dar por fallado el envío del curso.
+    async _postNotaConReintento(idInscripcion, nota, idCursoBase) {
+        try {
+            return await inscriptoExternoRepo.actualizarCalificacion(idInscripcion, nota, idCursoBase);
+        } catch (error) {
+            if (!this._esErrorPasajero(error)) throw error;
+            console.log(`🔄 Re-intentando nota de ${idInscripcion} tras error pasajero: ${error.code || error.response?.status || error.message}`);
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            return await inscriptoExternoRepo.actualizarCalificacion(idInscripcion, nota, idCursoBase);
+        }
+    }
+
+    _esErrorPasajero(error) {
+        const status = error?.response?.status;
+        if (status) return status >= 500;
+        // Sin respuesta: corte de conexión, DNS o tiempo de espera agotado.
+        return ['ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'ECONNREFUSED', 'EAI_AGAIN', 'EPIPE', 'ERR_NETWORK']
+            .includes(error?.code);
+    }
+
+    // ABC siempre contesta cambiacali.php con un mensaje de texto (su propio sitio lo muestra en
+    // un alert). Se deja registrado y se corta si vino una página entera o un error de PHP, que
+    // no son una confirmación. Una respuesta vacía solo se avisa: no sabemos con certeza si ABC
+    // contesta vacío en algún caso válido.
+    _revisarRespuestaNota(data, idInscripcion, nota) {
+        const texto = typeof data === 'string' ? data.trim() : JSON.stringify(data ?? '');
+        const resumen = texto.replace(/\s+/g, ' ').slice(0, 200);
+
+        if (!texto) {
+            console.warn(`⚠️ ABC no respondió nada al poner "${nota}" a ${idInscripcion}.`);
+            return;
+        }
+        if (/<html|<body|<form/i.test(texto) || /(Fatal error|Parse error|Uncaught)/i.test(texto)) {
+            console.error(`❌ Respuesta inesperada de ABC al poner "${nota}" a ${idInscripcion}: ${resumen}`);
+            throw new Error(`ABC no confirmó la nota (respondió: ${resumen.slice(0, 120)})`);
+        }
+        console.log(`📝 ABC (${idInscripcion} → ${nota}): ${resumen}`);
     }
 
     _parseRespuestaRegistro(raw) {
