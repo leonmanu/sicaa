@@ -100,12 +100,10 @@
     .fila-sin-posibilidad .nombre-cursante,
     .inscripto-card.sin-posibilidad h6 { text-decoration: line-through; }
     .inscripto-card.sin-posibilidad { opacity: .55; }
-
     /* Edición directa en la tabla */
     .modo-edicion .celda-asis { cursor: pointer; }
     .modo-edicion .celda-asis:hover .badge { outline: 2px solid rgba(255,255,255,.5); }
-    .modo-edicion .celda-asis.celda-bloqueada { cursor: not-allowed; }
-    .celda-cambiada .badge { outline: 2px solid var(--bs-warning) !important; outline-offset: 2px; }
+    .modo-edicion .celda-asis.celda-bloqueada { cursor: not-allowed; }    .celda-cambiada .badge { outline: 2px solid var(--bs-warning) !important; outline-offset: 2px; }
     .celda-auto .badge { opacity: .55; }
     .modo-edicion .tabla-matriz { box-shadow: 0 0 0 2px var(--bs-warning); border-radius: .375rem; }
     .celda-cal select { min-width: 150px; font-size: .8rem; }
@@ -296,7 +294,11 @@
                                         if(estado === 'Ausente'){ badgeClass = 'bg-danger'; icon = '✗'; }
                                     %>
                                         <td class="py-2 celda-asis" data-ins="<%= il.idInscripcionOficial %>" data-enc="<%= enc._id %>">
-                                            <span class="badge <%= badgeClass %> px-3 py-2"><%= icon %></span>
+                                            <% if (estado === 'Ausente' && celdasBloqueadas.has(`${il.idInscripcionOficial}|${enc._id}`)) { %>
+                                                <span class="marca-fija text-danger fw-bold fs-5" title="No se puede modificar: ya no llega al <%= porcentajeMinimo %> %">✗</span>
+                                            <% } else { %>
+                                                <span class="badge <%= badgeClass %> px-3 py-2"><%= icon %></span>
+                                            <% } %>
                                         </td>
                                     <% }) %>
                                     
@@ -677,7 +679,11 @@
                         if (presenteSinEfecto) estado = guardada.get(encId);
                         const clase = estado === 'Presente' ? 'bg-success' : (estado === 'Ausente' ? 'bg-danger' : 'bg-secondary');
                         const icono = estado === 'Presente' ? '✓' : (estado === 'Ausente' ? '✗' : '—');
-                        $(this).html(`<span class="badge ${clase} px-3 py-2">${icono}</span>`)
+                        // Bloqueada (no se puede modificar): la ✗ roja sola, sin el recuadro de botón.
+                        const fija = edicion.activa && bloqueado && estado !== 'Presente';
+                        $(this).html(fija
+                                ? `<span class="marca-fija text-danger fw-bold fs-5">✗</span>`
+                                : `<span class="badge ${clase} px-3 py-2">${icono}</span>`)
                             .toggleClass('celda-cambiada', edicion.activa && edicion.asis.has(`${id}|${encId}`) && !presenteSinEfecto)
                             .toggleClass('celda-auto', edicion.activa && esAuto)
                             .toggleClass('celda-bloqueada', edicion.activa && bloqueado && estado !== 'Presente')

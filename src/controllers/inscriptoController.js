@@ -111,14 +111,23 @@ const viewAsistencia = async (req, res) => {
 
         const totalEncuentros = presentismo.totalEncuentros(cursoLocal, encuentros)
         const presentismoPorInscripto = {}
+        // Casillas que ya no se pueden modificar (posteriores a quedar afuera del 80 %): en la
+        // tabla su Ausente se muestra como ✗ suelta, sin recuadro, igual que en "Editar planilla".
+        const celdasBloqueadas = new Set()
         inscriptosLocales.forEach(il => {
             presentismoPorInscripto[il.idInscripcionOficial] = presentismo.evaluar(il, encuentros, totalEncuentros)
+            encuentros.forEach(enc => {
+                if (presentismo.bloqueadoEn(il.asistencia, encuentros, totalEncuentros, enc._id)) {
+                    celdasBloqueadas.add(`${il.idInscripcionOficial}|${enc._id}`)
+                }
+            })
         })
 
         res.render('pages/cursante/asistencia', {
             encuentros,
             inscriptosLocales,          // Para comparar quién ya tiene pareja
             presentismoPorInscripto,
+            celdasBloqueadas,
             totalEncuentros,
             minimoPresentes: presentismo.minimoPresentes(totalEncuentros),
             asistenciaCompleta: presentismo.asistenciaCompleta(inscriptosLocales, encuentros, totalEncuentros),
