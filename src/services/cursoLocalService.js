@@ -441,6 +441,25 @@ class CursoLocalService {
             encuentroRepo.getPorCursoIds(cursoIds)
         ]);
 
+        // Orden de la lista: primero lo que hay que mandar a ABC, al final lo ya enviado.
+        //   0 modificado después del envío (hay que reenviar)
+        //   1 listo para enviar (todos calificados)
+        //   2 falta calificar a alguien
+        //   3 sin inscriptos (no hay nada que mandar)
+        //   4 enviado
+        // Dentro de cada grupo, año e itinerario de mayor a menor.
+        const prioridadEnvio = (c) => {
+            const estado = c.calificaciones?.estado;
+            if (estado === 'enviado') return 4;
+            if (estado === 'pendiente_envio' && c.calificaciones?.modificadoDespuesDelEnvio) return 0;
+            if (c.cantidadInscriptos === 0) return 3;
+            return c.cantidadSinCalificar > 0 ? 2 : 1;
+        };
+        const ordenar = (a, b) =>
+            (prioridadEnvio(a) - prioridadEnvio(b))
+            || ((Number(b.anio) || 0) - (Number(a.anio) || 0))
+            || ((Number(b.itinerario) || 0) - (Number(a.itinerario) || 0));
+
         return cursos.map(curso => {
             const delCurso = inscriptos.filter(i => String(i.cursoId) === String(curso._id));
             const cantidadSinCalificar = delCurso.filter(i => {
@@ -478,7 +497,7 @@ class CursoLocalService {
                 certificadosNoAplica,
                 cantidadCertificadosHabilitados
             };
-        });
+        }).sort(ordenar);
     }
 
     async getItinerariosDisponiblesPorCiie(ciieId) {
@@ -1124,8 +1143,20 @@ class CursoLocalService {
         };
     }
 
+    // Un curso ya enviado no se reenvía desde la lista: vuelve a estar disponible cuando se
+    // modifica alguna nota (queda 'pendiente_envio'). Para corregir y reenviar está la
+    // pantalla de detalle del curso ("Guardar y enviar").
+    _rechazarSiYaEnviado(curso) {
+        if (curso?.calificaciones?.estado === 'enviado') {
+            const err = new Error('Las calificaciones de este curso ya se enviaron y no se modificaron desde entonces.');
+            err.statusCode = 409;
+            throw err;
+        }
+    }
+
     async enviarCalificacionesCursoPorOferta(idOfertaOficial, usuario = {}, onProgreso) {
         const curso = await this._getCursoVinculadoDelCiiePorOferta(idOfertaOficial, usuario);
+        this._rechazarSiYaEnviado(curso);
         const resultadoEnvio = await this._enviarCalificacionesCurso(curso, onProgreso);
 
         const cursoActualizado = await cursoLocalRepo.actualizarEstadoCalificaciones(curso._id, {
@@ -1160,6 +1191,7 @@ class CursoLocalService {
             }
             try {
                 const curso = await this._getCursoVinculadoDelCiiePorOferta(idOfertaOficial, usuario);
+                this._rechazarSiYaEnviado(curso);
                 const resultadoEnvio = await this._enviarCalificacionesCurso(curso);
 
                 await cursoLocalRepo.actualizarEstadoCalificaciones(curso._id, {

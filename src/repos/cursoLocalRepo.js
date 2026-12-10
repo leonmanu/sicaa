@@ -300,6 +300,15 @@ class CursoLocalRepo {
         }
     }
 
+    // Si el curso ya estaba enviado a ABC y se cambió una nota, vuelve a quedar pendiente
+    // de envío (conservando la fecha del envío anterior). Si no estaba enviado, no hace nada.
+    async marcarCalificacionesModificadas(cursoId) {
+        return await CursoLocal.updateOne(
+            { _id: new mongoose.Types.ObjectId(cursoId), 'calificaciones.estado': 'enviado' },
+            { $set: { 'calificaciones.estado': 'pendiente_envio', 'calificaciones.modificadoDespuesDelEnvio': true } }
+        );
+    }
+
     async actualizarEstadoCalificaciones(cursoId, dataCalificaciones) {
         try {
             return await CursoLocal.findByIdAndUpdate(

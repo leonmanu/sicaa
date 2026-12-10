@@ -382,6 +382,8 @@ class InscriptoLocalService {
             }
 
             await inscriptoLocalRepo.setCalificacionesPorId(cambios);
+            // Si ya estaba enviado a ABC, vuelve a quedar pendiente para reenviar.
+            if (cambios.length) await require('../repos/cursoLocalRepo').marcarCalificacionesModificadas(cursoLocal._id);
             await asistenciaService.aplicarReglaPresentismo(cursoLocal);
 
             return {

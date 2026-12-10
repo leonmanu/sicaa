@@ -1,5 +1,6 @@
 const asistenciaRepo = require('../repos/asistenciaRepo');
 const inscriptoLocalRepo = require('../repos/inscriptoLocalRepo');
+const cursoLocalRepo = require('../repos/cursoLocalRepo');
 const cursoLocalService = require('./cursoLocalService');
 const encuentroService = require('./encuentroService');
 const presentismo = require('../utils/presentismo');
@@ -173,6 +174,8 @@ class AsistenciaService {
             cambiosCal.push({ _id: ins._id, calificacion: cal.calificacion, calificacionAutomatica: false });
         }
         await inscriptoLocalRepo.setCalificacionesPorId(cambiosCal);
+        // Si ya estaba enviado a ABC, vuelve a quedar pendiente para reenviar.
+        if (cambiosCal.length) await cursoLocalRepo.marcarCalificacionesModificadas(cursoLocal._id);
         await this.aplicarReglaPresentismo(cursoLocal);
 
         return {

@@ -119,6 +119,7 @@
                                                 type="checkbox"
                                                 class="form-check-input check-curso"
                                                 data-curso-id="<%= curso.idOfertaOficial %>"
+                                                data-enviado="<%= curso.calificaciones?.estado === 'enviado' ? '1' : '0' %>"
                                                 data-area="<%= curso.cargoId?.areaId?.nombre || 'Sin area' %>"
                                                 aria-label="Seleccionar curso">
                                         </td>
@@ -204,6 +205,8 @@
                                             <% const estadoCal = curso.calificaciones?.estado || 'sin_cargar'; %>
                                             <% if (estadoCal === 'enviado') { %>
                                                 <span class="badge bg-success">Enviado</span>
+                                            <% } else if (estadoCal === 'pendiente_envio' && curso.calificaciones?.modificadoDespuesDelEnvio) { %>
+                                                <span class="badge bg-warning text-dark" title="Ya se había enviado<%= curso.calificaciones?.fechaEnvio ? ' el ' + new Date(curso.calificaciones.fechaEnvio).toLocaleDateString('es-AR') : '' %>, pero después se cambiaron notas: hay que reenviar.">Modificado</span>
                                             <% } else if (estadoCal === 'pendiente_envio') { %>
                                                 <span class="badge bg-info text-dark">Pendiente</span>
                                             <% } else { %>
@@ -219,11 +222,13 @@
                                                    title="Ver detalle y enviar">
                                                     <i class="bi bi-pencil-square me-1"></i>Detalle
                                                 </a>
+                                                <% const yaEnviado = curso.calificaciones?.estado === 'enviado'; %>
                                                 <button
                                                     class="btn btn-outline-secondary btn-sm btn-enviar-uno"
                                                     data-curso-id="<%= curso.idOfertaOficial %>"
                                                     data-area="<%= curso.cargoId?.areaId?.nombre || 'Sin area' %>"
-                                                    title="Enviar solo este curso">
+                                                    <%= yaEnviado ? 'disabled' : '' %>
+                                                    title="<%= yaEnviado ? 'Ya enviado y sin cambios desde entonces' : 'Enviar solo este curso' %>">
                                                     <i class="bi bi-cloud-upload"></i>
                                                 </button>
                                             </div>
@@ -358,7 +363,9 @@
             tablaCalificaciones.DataTable({
                 language: { url: 'https://cdn.datatables.net/plug-ins/1.13.6/i18n/es-ES.json' },
                 pageLength: 50,
-                order: [[1, 'desc']],
+                // Sin orden inicial: se respeta el del servidor (primero lo que hay que enviar,
+                // al final lo ya enviado). Las columnas se pueden seguir ordenando con un clic.
+                order: [],
                 columnDefs: [
                     { orderable: false, targets: [0, 10] }
                 ],
@@ -422,15 +429,22 @@
 
             // ─── Enviar seleccionados ─────────────────────────────────────────
             $('#btnEnviarSeleccionados').on('click', async function () {
-                const cursoIds = getCursosSeleccionados();
+                // La selección también sirve para ver documentos; para enviar se dejan afuera
+                // los cursos ya enviados que no se modificaron desde entonces.
+                const $sel = $('.check-curso:checked');
+                const cursoIds = $sel.filter('[data-enviado!="1"]').map(function () { return $(this).data('curso-id'); }).get();
+                const yaEnviados = $sel.filter('[data-enviado="1"]').length;
                 if (!cursoIds.length) {
-                    Swal.fire('Atención', 'Seleccioná al menos un curso.', 'warning');
+                    Swal.fire('Atención', yaEnviados
+                        ? 'Los cursos seleccionados ya fueron enviados y no tienen cambios. Para reenviar uno, modificá sus notas.'
+                        : 'Seleccioná al menos un curso.', 'warning');
                     return;
                 }
                 const confirm = await Swal.fire({
                     icon: 'question',
                     title: 'Enviar calificaciones',
-                    text: `Se procesarán ${cursoIds.length} curso(s) seleccionado(s).`,
+                    text: `Se procesarán ${cursoIds.length} curso(s) seleccionado(s).`
+                        + (yaEnviados ? ` Se omiten ${yaEnviados} ya enviado(s) sin cambios.` : ''),
                     showCancelButton: true,
                     confirmButtonText: 'Sí, enviar',
                     cancelButtonText: 'Cancelar'

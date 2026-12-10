@@ -66,7 +66,10 @@ const cursoSchema = new mongoose.Schema({
             default: 'sin_cargar'
         },
         fechaEnvio: Date,
-        enviadoPor: String
+        enviadoPor: String,
+        // true si, ya enviado, se cambió alguna nota en SICAA: el curso vuelve a
+        // 'pendiente_envio' para que se pueda reenviar. Se limpia al enviar.
+        modificadoDespuesDelEnvio: Boolean
     },
     impresionDocumentos: {
         certificadosImpresos: { type: Boolean, default: false },
