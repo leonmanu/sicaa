@@ -559,17 +559,23 @@
                 sinPosibilidad: <%- JSON.stringify(Object.fromEntries(Object.entries(presentismoPorInscripto).map(([id, p]) => [id, p.sinPosibilidad]))) %>
             };
 
-            // ¿Ponerle Presente en este encuentro todavía le sirve para llegar al mínimo?
-            // Se cuentan las faltas de los demás encuentros: si aun con presente en todos
-            // los restantes no llega, este encuentro queda bloqueado.
-            function bloqueadoEnEncuentro(ins, encuentroId) {
+            // ¿Se le puede poner Presente en este encuentro? (misma regla que presentismo.bloqueadoEn
+            // en el servidor). Se miran solo los encuentros anteriores: queda bloqueado si en ellos ya
+            // superó las faltas permitidas. La falta que lo dejó afuera (y las previas) se pueden corregir.
+            //   regs: Map encuentroId -> estado
+            function bloqueadoPorAnteriores(regs, encuentroId) {
                 if (!PRESENTISMO.total) return false;
-                const ausentesOtros = (ins.asistencia || []).filter(r =>
-                    r.estado === 'Ausente' &&
-                    PRESENTISMO.encuentros.has(String(r.encuentroId)) &&
-                    String(r.encuentroId) !== String(encuentroId)
+                const numeroPorId = new Map(ENCUENTROS.map(e => [e.id, Number(e.numero)]));
+                const numero = numeroPorId.get(String(encuentroId));
+                if (numero == null) return false;
+                const faltasAntes = [...regs].filter(([e, v]) =>
+                    v === 'Ausente' && numeroPorId.has(String(e)) && numeroPorId.get(String(e)) < numero
                 ).length;
-                return (PRESENTISMO.total - ausentesOtros) < PRESENTISMO.minimo;
+                return faltasAntes > Math.max(PRESENTISMO.total - PRESENTISMO.minimo, 0);
+            }
+            function bloqueadoEnEncuentro(ins, encuentroId) {
+                const regs = new Map((ins.asistencia || []).map(r => [String(r.encuentroId), r.estado]));
+                return bloqueadoPorAnteriores(regs, encuentroId);
             }
             let bloqueadosEncuentro = new Set();
 
@@ -629,7 +635,8 @@
                     .filter(([e, v]) => v === 'Ausente' && e !== excluir && (contarAuto || !auto.has(e))).length;
                 // Para bloquear un Presente no cuentan las faltas autocompletadas (son un supuesto;
                 // igual que en el servidor). Para mostrar cómo queda la fila al guardar, sí cuentan.
-                const bloqueadoEn = (encId) => PRESENTISMO.total > 0 && (PRESENTISMO.total - faltas(encId, false)) < PRESENTISMO.minimo;
+                const regsReales = new Map([...regs].filter(([e]) => !auto.has(e)));
+                const bloqueadoEn = (encId) => bloqueadoPorAnteriores(regsReales, encId);
                 const ausentes = faltas(null, true);
                 return {
                     regs, auto, bloqueadoEn, ausentes,

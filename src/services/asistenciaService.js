@@ -71,8 +71,8 @@ class AsistenciaService {
     // Reglas:
     //   - En cada encuentro tomado (con algún registro, guardado o en esta edición), quien
     //     quedó sin marcar se completa como Ausente.
-    //   - A quien no llega al 80 % (contando las faltas de los demás encuentros, ya con lo
-    //     editado) no se le registra nada en ese encuentro; un Presente pedido se informa.
+    //   - Un Presente en un encuentro posterior a haber superado las faltas permitidas (contando
+    //     solo los encuentros anteriores, ya con lo editado) no se registra y se informa.
     //   - Las calificaciones se aceptan recién con la asistencia completa (todos los encuentros
     //     tomados). "Baja de Inscripción" se acepta siempre. A quien no llega, solo Ausente o Baja.
     async guardarPlanilla(cursoLocal, { asistencias = [], calificaciones = [] } = {}) {
@@ -123,19 +123,16 @@ class AsistenciaService {
         for (const [insId, { ins, regs, autocompletados }] of combinada) {
             // Para decidir si un Presente se descarta se cuentan las faltas guardadas y las marcadas
             // a mano, NO las autocompletadas: un supuesto no puede borrar un presente real.
-            const comoInscripto = {
-                asistencia: [...regs]
-                    .filter(([encuentroId]) => !autocompletados.includes(encuentroId))
-                    .map(([encuentroId, estado]) => ({ encuentroId, estado }))
-            };
+            const regsReales = new Map([...regs].filter(([encuentroId]) => !autocompletados.includes(encuentroId)));
             const guardado = new Map((ins.asistencia || []).map(r => [String(r.encuentroId), r.estado]));
 
             for (const [encId, estado] of regs) {
                 if (guardado.get(encId) === estado) continue; // sin cambio
-                // A quien no llega al 80 % no se le registra un Presente (no le sirve y suele ser
-                // un error). Sus ausentes sí se registran: si no, quien nunca fue quedaría sin faltas.
+                // No se registra un Presente en un encuentro posterior a quedar afuera del 80 %
+                // (mirando solo los encuentros anteriores: la falta que lo dejó afuera sí se puede
+                // corregir). Sus ausentes sí se registran: si no, quien nunca fue quedaría sin faltas.
                 if (estado === 'Presente' &&
-                    presentismo.evaluar(comoInscripto, ctx.encuentros, ctx.total, encId).sinPosibilidad) {
+                    presentismo.bloqueadoEn(regsReales, ctx.encuentros, ctx.total, encId)) {
                     bloqueados.push(nombre(ins));
                     continue;
                 }

@@ -46,6 +46,25 @@ function evaluar(inscripto, encuentros = [], total, excluirEncuentroId = null) {
     };
 }
 
+// ¿Se le puede poner Presente en este encuentro? Se mira solo lo anterior (por número de
+// encuentro): queda bloqueado si en los encuentros previos ya superó las faltas permitidas.
+// Así siempre se puede corregir la falta que lo dejó afuera (y las anteriores); al corregirla
+// se liberan los encuentros siguientes, de a uno.
+//   regs: Map encuentroId -> estado (o el array asistencia de un inscripto)
+function bloqueadoEn(regs, encuentros = [], total, encuentroId) {
+    if (!total) return false;
+    const numeroPorId = new Map(encuentros.map(e => [String(e._id ?? e.id), Number(e.numero)]));
+    const numero = numeroPorId.get(String(encuentroId));
+    if (numero == null) return false;
+    const pares = regs instanceof Map
+        ? [...regs]
+        : (regs || []).map(r => [String(r.encuentroId), r.estado]);
+    const faltasAntes = pares.filter(([encId, estado]) =>
+        estado === 'Ausente' && numeroPorId.has(String(encId)) && numeroPorId.get(String(encId)) < numero
+    ).length;
+    return faltasAntes > Math.max(total - minimoPresentes(total), 0);
+}
+
 // Encuentros en los que ya se tomó asistencia: los que tienen al menos un registro.
 function encuentrosTomados(inscriptos = [], encuentros = []) {
     const ids = new Set(encuentros.map(e => String(e._id)));
@@ -68,6 +87,6 @@ function asistenciaCompleta(inscriptos = [], encuentros = [], total) {
 }
 
 module.exports = {
-    PORCENTAJE_MINIMO, totalEncuentros, minimoPresentes, evaluar,
+    PORCENTAJE_MINIMO, totalEncuentros, minimoPresentes, evaluar, bloqueadoEn,
     encuentrosTomados, asistenciaCompleta
 };
