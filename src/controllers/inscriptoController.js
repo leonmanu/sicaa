@@ -121,6 +121,7 @@ const viewAsistencia = async (req, res) => {
             presentismoPorInscripto,
             totalEncuentros,
             minimoPresentes: presentismo.minimoPresentes(totalEncuentros),
+            asistenciaCompleta: presentismo.asistenciaCompleta(inscriptosLocales, encuentros, totalEncuentros),
             porcentajeMinimo: presentismo.PORCENTAJE_MINIMO,
             cursoLocal,                 // Para llenar el <select> del modal
             title: "Sincronización de Inscripto",
@@ -305,7 +306,24 @@ const deleteCierreAdministrativo = async (req, res) => {
     }
 }
 
+// Guarda de una vez lo editado en la planilla de asistencia y calificaciones.
+const postPlanilla = async (req, res) => {
+    try {
+        const { idOfertaOficial } = req.params;
+        const cursoLocal = await cursoLocalService.getPorIdOfertaOficial(idOfertaOficial);
+        if (!cursoLocal) return res.status(404).json({ error: 'Curso no encontrado.' });
+
+        const { asistencias, calificaciones } = req.body || {};
+        const resultado = await asistenciaService.guardarPlanilla(cursoLocal, { asistencias, calificaciones });
+        res.status(200).json({ success: true, ...resultado });
+    } catch (error) {
+        console.error('Error al guardar la planilla:', error.message);
+        res.status(error.statusCode || 500).json({ error: error.message || 'No se pudo guardar la planilla.' });
+    }
+}
+
 module.exports = {
+    postPlanilla,
     viewInscripto,
     getExternosPorIdOfertaOficial,
     vincularCursantes,

@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="dark">
+<head>
+    <%- include('../../partials/head') %>
+    <title>SICAA - Certificados a distancia (ABC)</title>
+    <style>
+        #tablaLotes tr.lote-nuevo { background: rgba(25, 135, 84, 0.15); }
+        .identificador { font-family: monospace; font-size: 1rem; }
+    </style>
+</head>
+<body>
+    <%- include('../../partials/navbar') %>
+    <%- include('../../partials/msj') %>
+
+    <%
+        const fecha = d => new Date(d).toLocaleString('es-AR', {
+            timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+    %>
+
+    <div class="container py-5">
+        <h2 class="fw-bold mb-1"><i class="bi bi-printer me-2 text-primary"></i>Certificados de cursos a distancia (ABC)</h2>
+        <p class="text-muted mb-4">
+            Subí el PDF de certificados y actas que manda ABC. Los certificados salen 2 por hoja A4, bien centrados,
+            ordenados alfabéticamente, con el nombre del cursante en mayúsculas y subrayado. Arriba de cada uno va
+            <span class="identificador">N° 4 | Or. acta 2 | 2026CH2</span>: el N° del acta de retiro, el orden
+            en el acta de ABC y la cohorte. Las actas de ABC se rearman con hasta 30 registros por hoja.
+        </p>
+
+        <div class="card bg-dark border-secondary shadow-sm mb-4">
+            <div class="card-body">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-6">
+                        <label for="archivoPdf" class="form-label">PDF de ABC</label>
+                        <input type="file" class="form-control" id="archivoPdf" accept="application/pdf,.pdf">
+                    </div>
+                    <div class="col-md-3">
+                        <label for="cohorte" class="form-label">Cohorte</label>
+                        <input type="text" class="form-control" id="cohorte" placeholder="2026CH2" maxlength="7">
+                        <div class="form-text">Se completa sola con el nombre del archivo.</div>
+                    </div>
+                    <div class="col-md-3 d-grid">
+                        <button type="button" class="btn btn-primary fw-bold" id="btnProcesar" disabled>
+                            <i class="bi bi-gear-fill me-1"></i><span>Procesar</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="form-text mt-3">
+                    El primer PDF de una cohorte sale sin letra (2026CH2); si ABC manda una corrección o ampliación,
+                    sale como 2026CH2-B, después -C, y así. Subir otra vez el mismo PDF no crea un lote nuevo.
+                </div>
+                <div id="errorSubida" class="alert alert-danger d-none mt-3 mb-0"></div>
+            </div>
+        </div>
+
+        <% if (!lotes.length) { %>
+            <p class="text-muted">Todavía no procesaste ningún PDF.</p>
+        <% } else { %>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle" id="tablaLotes">
+                    <thead>
+                        <tr>
+                            <th>Lote</th>
+                            <th>Archivo</th>
+                            <th>Procesado</th>
+                            <th class="text-center">Certificados</th>
+                            <th class="text-center">Actas</th>
+                            <th>Control</th>
+                            <th>Planilla</th>
+                            <th class="text-end">Descargar</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <% lotes.forEach(l => { %>
+                            <tr class="<%= String(l._id) === nuevo ? 'lote-nuevo' : '' %>">
+                                <td>
+                                    <span class="identificador fw-bold"><%= l.identificador %></span>
+                                    <div class="small text-muted">lote <%= l.letra %><%= l.letra === 'A' ? ' (original)' : ' (corrección/ampliación)' %></div>
+                                </td>
+                                <td class="small text-muted"><%= l.nombreArchivo %></td>
+                                <td class="small"><%= fecha(l.createdAt) %></td>
+                                <td class="text-center"><%= l.cantidadCertificados %></td>
+                                <td class="text-center"><%= l.cantidadActas %></td>
+                                <td>
+                                    <% if (!l.avisos || !l.avisos.length) { %>
+                                        <span class="badge bg-success" title="Cada 'Aprobó' de las actas tiene su certificado y viceversa">
+                                            <i class="bi bi-check2"></i> Coincide
+                                        </span>
+                                    <% } else { %>
+                                        <button class="btn btn-sm btn-outline-warning" type="button" data-bs-toggle="collapse" data-bs-target="#avisos-<%= l._id %>">
+                                            <i class="bi bi-exclamation-triangle"></i> <%= l.avisos.length %> aviso<%= l.avisos.length === 1 ? '' : 's' %>
+                                        </button>
+                                    <% } %>
+                                </td>
+                                <td>
+                                    <% const v = l.verificacion; %>
+                                    <% if (l.formato >= 3) { %>
+                                        <% if (v && v.fecha) { %>
+                                            <% if (!v.avisos || !v.avisos.length) { %>
+                                                <span class="badge bg-success" title="Verificado el <%= fecha(v.fecha) %>">
+                                                    <i class="bi bi-check2-all"></i> <%= v.resumen && v.resumen.coinciden %> coinciden
+                                                </span>
+                                            <% } else { %>
+                                                <span class="badge bg-warning text-dark" title="Verificado el <%= fecha(v.fecha) %>">
+                                                    <%= v.avisos.length %> diferencia<%= v.avisos.length === 1 ? '' : 's' %>
+                                                </span>
+                                            <% } %>
+                                        <% } %>
+                                        <button class="btn btn-sm btn-outline-info" type="button" data-bs-toggle="collapse" data-bs-target="#planilla-<%= l._id %>">
+                                            <i class="bi bi-table"></i> <%= v && v.fecha ? 'Ver / volver a verificar' : 'Verificar' %>
+                                        </button>
+                                    <% } else { %>
+                                        <span class="small text-muted">—</span>
+                                    <% } %>
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <% if (l.formato >= 2) { %>
+                                        <div class="btn-group btn-group-sm">
+                                            <a class="btn btn-outline-light" href="/certificados-abc/<%= l._id %>/certificados" target="_blank" title="Certificados, 2 por hoja">
+                                                <i class="bi bi-award"></i> Certificados
+                                            </a>
+                                            <a class="btn btn-outline-light" href="/certificados-abc/<%= l._id %>/actas" target="_blank" title="Actas de ABC rearmadas">
+                                                <i class="bi bi-table"></i> Actas
+                                            </a>
+                                            <a class="btn btn-outline-light" href="/certificados-abc/<%= l._id %>/acta-retiro" target="_blank" title="Acta de retiro para firmar">
+                                                <i class="bi bi-list-ol"></i> Acta de retiro
+                                            </a>
+                                            <a class="btn btn-outline-primary" href="/certificados-abc/<%= l._id %>/todo" target="_blank" title="Acta de retiro, certificados y actas en un solo PDF">
+                                                <i class="bi bi-files"></i> Todo
+                                            </a>
+                                        </div>
+                                    <% } else { %>
+                                        <span class="small text-warning">Generado con una versión anterior: eliminalo y volvé a subir el PDF.</span>
+                                    <% } %>
+                                </td>
+                                <td class="text-end">
+                                    <form method="POST" action="/certificados-abc/<%= l._id %>/eliminar" class="d-inline"
+                                          onsubmit="return confirm('¿Eliminar el lote <%= l.identificador %>? Si ya imprimiste los certificados, no lo borres: la letra quedaría libre para otro lote.');">
+                                        <button class="btn btn-sm btn-outline-danger" title="Eliminar lote"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                            <% if (l.avisos && l.avisos.length) { %>
+                                <tr class="collapse" id="avisos-<%= l._id %>">
+                                    <td colspan="9">
+                                        <ul class="small text-warning mb-0">
+                                            <% l.avisos.forEach(a => { %><li><%= a %></li><% }) %>
+                                        </ul>
+                                    </td>
+                                </tr>
+                            <% } %>
+                            <% if (l.formato >= 3) { %>
+                                <tr class="collapse <%= String(l._id) === nuevo && v && v.fecha ? 'show' : '' %>" id="planilla-<%= l._id %>">
+                                    <td colspan="9">
+                                        <div class="p-2 border border-secondary rounded">
+                                            <div class="small text-muted mb-2">
+                                                Compara las actas de ABC con la planilla de calificaciones (DNI, curso y calificación).
+                                                Si la planilla es de toda la provincia, se usan solo las filas de este CIIE y de la cohorte <%= l.cohorte %>.
+                                            </div>
+                                            <div class="row g-2 align-items-end" data-verificar="<%= l._id %>">
+                                                <div class="col-md-5">
+                                                    <label class="form-label small mb-1">Enlace de Google Sheets</label>
+                                                    <input type="url" class="form-control form-control-sm" name="enlace" placeholder="https://docs.google.com/spreadsheets/d/...">
+                                                    <div class="form-text">Compartida como "Cualquier persona con el enlace puede ver". Si es de toda la provincia, abrí la pestaña correcta antes de copiar el enlace.</div>
+                                                </div>
+                                                <div class="col-md-1 text-center small text-muted pb-4">o</div>
+                                                <div class="col-md-4">
+                                                    <label class="form-label small mb-1">CSV descargado</label>
+                                                    <input type="file" class="form-control form-control-sm" name="csv" accept=".csv,text/csv">
+                                                    <div class="form-text">Archivo → Descargar → Valores separados por comas (.csv).</div>
+                                                </div>
+                                                <div class="col-md-2 d-grid pb-4">
+                                                    <button type="button" class="btn btn-sm btn-info fw-bold btn-verificar"><i class="bi bi-search me-1"></i><span>Verificar</span></button>
+                                                </div>
+                                            </div>
+                                            <div class="alert alert-danger small d-none mt-2 mb-0 error-verificar"></div>
+                                            <% if (v && v.fecha) { %>
+                                                <hr class="border-secondary">
+                                                <div class="small mb-1">
+                                                    Última verificación: <%= fecha(v.fecha) %> (<%= v.fuente === 'enlace' ? 'enlace' : 'CSV' %>).
+                                                    <% if (v.resumen) { %>
+                                                        Registros en las actas de ABC: <%= v.resumen.registrosAbc %> · filas de la planilla: <%= v.resumen.filasPlanilla %> · coinciden: <%= v.resumen.coinciden %>
+                                                        <% if (v.resumen.descartes && v.resumen.descartes.length) { %> (se ignoraron <%= v.resumen.descartes.join(' y ') %>)<% } %>.
+                                                    <% } %>
+                                                </div>
+                                                <% if (v.avisos && v.avisos.length) { %>
+                                                    <ul class="small text-warning mb-0">
+                                                        <% v.avisos.forEach(a => { %><li><%= a %></li><% }) %>
+                                                    </ul>
+                                                <% } else { %>
+                                                    <div class="small text-success"><i class="bi bi-check2-all"></i> Todo coincide.</div>
+                                                <% } %>
+                                            <% } %>
+                                        </div>
+                                    </td>
+                                </tr>
+                            <% } %>
+                        <% }) %>
+                    </tbody>
+                </table>
+            </div>
+        <% } %>
+    </div>
+
+    <%- include('../../partials/scripts') %>
+    <script>
+        const inputArchivo = document.getElementById('archivoPdf');
+        const inputCohorte = document.getElementById('cohorte');
+        const btn = document.getElementById('btnProcesar');
+        const cajaError = document.getElementById('errorSubida');
+
+        const mostrarError = msj => { cajaError.textContent = msj; cajaError.classList.remove('d-none'); };
+
+        inputArchivo.addEventListener('change', () => {
+            cajaError.classList.add('d-none');
+            const archivo = inputArchivo.files[0];
+            btn.disabled = !archivo;
+            if (!archivo) return;
+            // ABC lo nombra así: "La Matanza (Laferrere)_CH2_2026certificados_actas.pdf"
+            const m = archivo.name.match(/CH(\d)_(\d{4})/i);
+            if (m) inputCohorte.value = `${m[2]}CH${m[1]}`;
+        });
+
+        // Verificación con la planilla (enlace o CSV)
+        document.querySelectorAll('[data-verificar]').forEach(bloque => {
+            const id = bloque.dataset.verificar;
+            const boton = bloque.querySelector('.btn-verificar');
+            const caja = bloque.parentElement.querySelector('.error-verificar');
+            boton.addEventListener('click', async () => {
+                const enlace = bloque.querySelector('[name=enlace]').value.trim();
+                const archivo = bloque.querySelector('[name=csv]').files[0];
+                caja.classList.add('d-none');
+                if (!enlace && !archivo) { caja.textContent = 'Pegá el enlace o elegí el CSV.'; caja.classList.remove('d-none'); return; }
+                boton.disabled = true;
+                boton.querySelector('span').textContent = 'Verificando...';
+                try {
+                    const opciones = archivo
+                        ? { method: 'POST', headers: { 'Content-Type': 'text/csv' }, body: archivo }
+                        : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enlace }) };
+                    const resp = await fetch(`/certificados-abc/${id}/verificar`, opciones);
+                    const datos = await resp.json().catch(() => ({}));
+                    if (!resp.ok) throw new Error(datos.error || 'No se pudo verificar.');
+                    window.location.href = '/certificados-abc?nuevo=' + id;
+                } catch (e) {
+                    caja.textContent = e.message;
+                    caja.classList.remove('d-none');
+                    boton.disabled = false;
+                    boton.querySelector('span').textContent = 'Verificar';
+                }
+            });
+        });
+
+        btn.addEventListener('click', async () => {
+            const archivo = inputArchivo.files[0];
+            if (!archivo) return;
+            const cohorte = inputCohorte.value.trim().toUpperCase();
+            if (!/^\d{4}CH\d$/.test(cohorte)) return mostrarError('Indicá la cohorte con el formato 2026CH2.');
+
+            cajaError.classList.add('d-none');
+            btn.disabled = true;
+            btn.querySelector('span').textContent = 'Procesando...';
+            try {
+                const resp = await fetch('/certificados-abc', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/pdf',
+                        'X-Nombre-Archivo': encodeURIComponent(archivo.name),
+                        'X-Cohorte': cohorte
+                    },
+                    body: archivo
+                });
+                const datos = await resp.json().catch(() => ({}));
+                if (!resp.ok) throw new Error(datos.error || 'No se pudo procesar el PDF.');
+                window.location.href = '/certificados-abc?nuevo=' + datos.id;
+            } catch (e) {
+                mostrarError(e.message);
+                btn.disabled = false;
+                btn.querySelector('span').textContent = 'Procesar';
+            }
+        });
+    </script>
+</body>
+</html>

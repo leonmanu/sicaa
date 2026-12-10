@@ -1086,8 +1086,8 @@ class CursoLocalService {
         }
 
         await inscriptoLocalRepo.putCalificaciones(calificaciones);
-        // Quien no llega al 80 % de asistencia queda Ausente aunque se haya elegido otra
-        // calificación, y así se envía a ABC. (require diferido: asistenciaService requiere este servicio)
+        // Quien no llega al 80 % de asistencia y quedó "Sin Calificar" pasa a Ausente antes de
+        // enviar a ABC; lo que eligió el CIIE no se pisa. (require diferido: asistenciaService requiere este servicio)
         await require('./asistenciaService').aplicarReglaPresentismo(curso, { forzar: true });
 
         const datosPendienteEnvio = {

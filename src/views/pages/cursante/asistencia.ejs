@@ -100,6 +100,15 @@
     .fila-sin-posibilidad .nombre-cursante,
     .inscripto-card.sin-posibilidad h6 { text-decoration: line-through; }
     .inscripto-card.sin-posibilidad { opacity: .55; }
+
+    /* Edición directa en la tabla */
+    .modo-edicion .celda-asis { cursor: pointer; }
+    .modo-edicion .celda-asis:hover .badge { outline: 2px solid rgba(255,255,255,.5); }
+    .modo-edicion .celda-asis.celda-bloqueada { cursor: not-allowed; }
+    .celda-cambiada .badge { outline: 2px solid var(--bs-warning) !important; outline-offset: 2px; }
+    .celda-auto .badge { opacity: .55; }
+    .modo-edicion .tabla-matriz { box-shadow: 0 0 0 2px var(--bs-warning); border-radius: .375rem; }
+    .celda-cal select { min-width: 150px; font-size: .8rem; }
     .inscripto-card:hover {
         border-color: var(--bs-warning) !important;
         transform: translateY(-2px);
@@ -178,9 +187,24 @@
             </div>
         </div>
 
+        <% if (!cursoCerrado) { %>
+            <!-- Edición directa en la tabla (pensada para computadora). En el celular siguen los modales. -->
+            <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 mb-2" id="barraPlanilla">
+                <small class="text-muted me-auto d-none" id="ayudaPlanilla">
+                    <i class="bi bi-hand-index me-1"></i>Tocá una casilla para cambiar presente / ausente. Nada se guarda hasta tocar <b>Guardar</b>.
+                </small>
+                <button class="btn btn-outline-light btn-sm d-none" id="btnCancelarPlanilla">
+                    <i class="bi bi-x-lg me-1"></i>Cancelar
+                </button>
+                <button class="btn btn-warning btn-sm fw-bold text-dark" id="btnEditarPlanilla">
+                    <i class="bi bi-pencil-square me-1"></i><span>Editar planilla</span>
+                </button>
+            </div>
+        <% } %>
+
         <div class="card border-secondary shadow">
             <div class="card-body p-0">
-                <div class="table-responsive tabla-matriz">
+                <div class="table-responsive tabla-matriz" id="tablaPlanilla">
                     <table class="table table-dark table-hover table-bordered align-middle mb-0 text-center">
                         <thead class="table-dark">
                             <%
@@ -206,10 +230,11 @@
                                 <th class="border-end border-info" rowspan="2" style="min-width: 70px; vertical-align: middle;"
                                     title="Para aprobar hace falta el <%= porcentajeMinimo %> % de asistencia: <%= minimoPresentes %> de <%= totalEncuentros %> encuentros">
                                     <div class="text-info small fw-bold">Faltas</div>
-                                    <div class="text-muted" style="font-size: .7rem;">máx. <%= Math.max(totalEncuentros - minimoPresentes, 0) %></div>
+                                    <div class="text-muted" style="font-size: .7rem;">de <%= totalEncuentros %> · máx. <%= Math.max(totalEncuentros - minimoPresentes, 0) %></div>
                                 </th>
                                 <th class="bg-info bg-opacity-10" rowspan="2" style="min-width: 80px; vertical-align: middle;">
-                                    <button class="btn btn-info btn-sm text-dark fw-bold" id="btnAbrirCalificaciones" <%= cursoCerrado ? 'disabled' : '' %>>
+                                    <button class="btn btn-info btn-sm text-dark fw-bold" id="btnAbrirCalificaciones" <%= (cursoCerrado || !asistenciaCompleta) ? 'disabled' : '' %>
+                                            title="<%= asistenciaCompleta ? '' : 'Se habilita cuando estén tomadas las asistencias de todos los encuentros' %>">
                                         <i class="bi bi-award-fill me-1"></i>Calificar
                                     </button>
                                 </th>
@@ -256,13 +281,11 @@
                                 if(cal === 'Ausente') calBadge = 'bg-warning text-dark';
                                 if(cal === 'Baja de Inscripción') calBadge = 'bg-dark border border-secondary';
                             %>
-                                <tr class="<%= pres.sinPosibilidad ? 'fila-sin-posibilidad' : '' %>">
+                                <tr class="<%= pres.sinPosibilidad ? 'fila-sin-posibilidad' : '' %>" data-ins="<%= il.idInscripcionOficial %>">
                                     <td class="sticky-col p-3 text-start border-end border-warning">
                                         <div class="fw-bold fs-6 nombre-cursante"><%= il.apellido %>, <%= il.nombres %></div>
                                         <small class="text-warning"><i class="bi bi-credit-card me-1"></i><%= il.dni %></small>
-                                        <% if (pres.sinPosibilidad) { %>
-                                            <div><span class="badge bg-danger bg-opacity-75 mt-1" style="font-size: .65rem;">No llega al <%= porcentajeMinimo %> %</span></div>
-                                        <% } %>
+                                        <div class="marca-sin-posibilidad <%= pres.sinPosibilidad ? '' : 'd-none' %>"><span class="badge bg-danger bg-opacity-75 mt-1" style="font-size: .65rem;">No llega al <%= porcentajeMinimo %> %</span></div>
                                     </td>
                                     <% encOrdenados.forEach(enc => { 
                                         const reg = (il.asistencia || []).find(e => e.encuentroId.toString() === enc._id.toString());
@@ -272,7 +295,7 @@
                                         if(estado === 'Presente'){ badgeClass = 'bg-success'; icon = '✓'; }
                                         if(estado === 'Ausente'){ badgeClass = 'bg-danger'; icon = '✗'; }
                                     %>
-                                        <td class="py-2">
+                                        <td class="py-2 celda-asis" data-ins="<%= il.idInscripcionOficial %>" data-enc="<%= enc._id %>">
                                             <span class="badge <%= badgeClass %> px-3 py-2"><%= icon %></span>
                                         </td>
                                     <% }) %>
@@ -283,11 +306,11 @@
                                         </td>
                                     <% } %>
 
-                                    <td class="fw-bold fs-5 border-start border-info bg-dark col-porcentaje <%= colorFaltas %>"
-                                        title="<%= pres.ausentes %> falta/s de <%= pres.faltasPermitidas %> permitida/s · <%= pres.presentes %> presente/s de <%= totalEncuentros %> encuentros">
-                                        <%= pres.ausentes %><small class="text-muted fs-6">/<%= pres.faltasPermitidas %></small>
+                                    <td class="fw-bold fs-5 border-start border-info bg-dark col-porcentaje celda-faltas <%= colorFaltas %>"
+                                        title="<%= pres.ausentes %> falta/s en <%= totalEncuentros %> encuentros (se permiten <%= pres.faltasPermitidas %>) · <%= pres.presentes %> presente/s">
+                                        <%= pres.ausentes %><small class="text-muted fs-6">/<%= totalEncuentros %></small>
                                     </td>
-                                    <td class="py-2 border-start border-info">
+                                    <td class="py-2 border-start border-info celda-cal" data-ins="<%= il.idInscripcionOficial %>">
                                         <span class="badge <%= calBadge %> px-2 py-2" style="font-size: 0.7rem;"><%= cal %></span>
                                     </td>
                                 </tr>
@@ -517,7 +540,9 @@
                     ? 'Guardá los cambios pendientes de asistencia o calificaciones antes de cerrar el curso'
                     : '');
             }
-            const inscriptosData = JSON.parse('<%- JSON.stringify(inscriptosLocales) %>');
+            // Directo como objeto JS (antes era JSON.parse('...') y un apellido con apóstrofo,
+            // como D'Angelo, rompía la página). Se escapa "<" para que un dato no pueda cerrar el <script>.
+            const inscriptosData = <%- JSON.stringify(inscriptosLocales).replace(/</g, '\\u003c') %>;
             let asistenciasTemp = {};
             let calificacionesTemp = {};
 
@@ -547,6 +572,285 @@
                 return (PRESENTISMO.total - ausentesOtros) < PRESENTISMO.minimo;
             }
             let bloqueadosEncuentro = new Set();
+
+            // --- 0. EDICIÓN DIRECTA EN LA TABLA ---
+            // Modo lectura por defecto. "Editar planilla" habilita tocar casillas y calificaciones;
+            // nada se guarda hasta "Guardar", que muestra antes un resumen con los avisos.
+            // El servidor aplica las mismas reglas al guardar (asistenciaService.guardarPlanilla).
+            const ENCUENTROS = <%- JSON.stringify(encOrdenados.map(e => ({ id: String(e._id), numero: e.numero }))) %>;
+            const CURSO_CERRADO = <%- JSON.stringify(cursoCerrado) %>;
+            const CAL_VIEJAS = { 'Aprobado': 'Aprobó', 'Desaprobado': 'No acreditó' };
+            const CLASE_CAL = {
+                'Aprobó': 'bg-success', 'Asistió': 'bg-primary', 'No acreditó': 'bg-danger',
+                'Ausente': 'bg-warning text-dark', 'Baja de Inscripción': 'bg-dark border border-secondary'
+            };
+            const insPorId = new Map(inscriptosData.map(i => [String(i.idInscripcionOficial), i]));
+            const edicion = { activa: false, asis: new Map(), cal: new Map() }; // asis: "ins|enc" -> estado; cal: ins -> valor
+            const escapar = (t) => $('<div>').text(t == null ? '' : t).html();
+            const nombreDe = (ins) => `${ins.apellido}, ${ins.nombres}`;
+
+            const calGuardada = (ins) => {
+                const c = CAL_VIEJAS[ins.calificacion] || ins.calificacion;
+                return OPCIONES_CAL.includes(c) ? c : 'Sin Calificar';
+            };
+            const asisGuardada = (ins) => new Map((ins.asistencia || [])
+                .filter(r => PRESENTISMO.encuentros.has(String(r.encuentroId)))
+                .map(r => [String(r.encuentroId), r.estado]));
+
+            // Asistencia guardada + lo editado (sin autocompletar).
+            function asisEditada(ins) {
+                const m = asisGuardada(ins);
+                const id = String(ins.idInscripcionOficial);
+                for (const [clave, estado] of edicion.asis) {
+                    const [i, e] = clave.split('|');
+                    if (i === id) m.set(e, estado);
+                }
+                return m;
+            }
+
+            // Encuentros tomados = con algún registro (guardado o editado).
+            function encuentrosTomados() {
+                const t = new Set();
+                inscriptosData.forEach(ins => asisEditada(ins).forEach((_, e) => t.add(e)));
+                return t;
+            }
+
+            function asistenciaCompletaAhora(tomados) {
+                if (!PRESENTISMO.total || ENCUENTROS.length < PRESENTISMO.total) return false;
+                return ENCUENTROS.every(e => tomados.has(e.id));
+            }
+
+            // Estado de una fila con lo editado y el autocompletado de Ausente en encuentros tomados.
+            function estadoFila(ins, tomados) {
+                const regs = asisEditada(ins);
+                const auto = new Set();
+                tomados.forEach(e => { if (!regs.has(e)) { regs.set(e, 'Ausente'); auto.add(e); } });
+                const faltas = (excluir, contarAuto) => [...regs]
+                    .filter(([e, v]) => v === 'Ausente' && e !== excluir && (contarAuto || !auto.has(e))).length;
+                // Para bloquear un Presente no cuentan las faltas autocompletadas (son un supuesto;
+                // igual que en el servidor). Para mostrar cómo queda la fila al guardar, sí cuentan.
+                const bloqueadoEn = (encId) => PRESENTISMO.total > 0 && (PRESENTISMO.total - faltas(encId, false)) < PRESENTISMO.minimo;
+                const ausentes = faltas(null, true);
+                return {
+                    regs, auto, bloqueadoEn, ausentes,
+                    sinPosibilidad: PRESENTISMO.total > 0 && (PRESENTISMO.total - ausentes) < PRESENTISMO.minimo
+                };
+            }
+
+            // A quien no llega solo se le puede elegir Ausente o Baja, pero si ya tenía otra
+            // calificación elegida se conserva como opción (la automatización no la pisa).
+            function opcionesCalificacion(sinPosibilidad, completa, actual) {
+                if (sinPosibilidad) {
+                    return actual && actual !== 'Sin Calificar'
+                        ? [...new Set([actual, ...OPCIONES_SIN_POSIBILIDAD])]
+                        : OPCIONES_SIN_POSIBILIDAD;
+                }
+                if (!completa) return [...new Set([actual, 'Sin Calificar', 'Baja de Inscripción'])];
+                return OPCIONES_CAL;
+            }
+
+            function pintarPlanilla() {
+                const tomados = encuentrosTomados();
+                const completa = asistenciaCompletaAhora(tomados);
+                const faltasPermitidas = Math.max(PRESENTISMO.total - PRESENTISMO.minimo, 0);
+
+                inscriptosData.forEach(ins => {
+                    const id = String(ins.idInscripcionOficial);
+                    const fila = $(`tr[data-ins="${id}"]`);
+                    const est = estadoFila(ins, tomados);
+                    const guardada = asisGuardada(ins);
+
+                    fila.find('.celda-asis').each(function () {
+                        const encId = String($(this).data('enc'));
+                        const bloqueado = est.bloqueadoEn(encId);
+                        let estado = est.regs.get(encId);
+                        const esAuto = est.auto.has(encId);
+                        // A quien no llega no se le registra un Presente nuevo: se ve lo guardado.
+                        const presenteSinEfecto = bloqueado && estado === 'Presente' && guardada.get(encId) !== 'Presente';
+                        if (presenteSinEfecto) estado = guardada.get(encId);
+                        const clase = estado === 'Presente' ? 'bg-success' : (estado === 'Ausente' ? 'bg-danger' : 'bg-secondary');
+                        const icono = estado === 'Presente' ? '✓' : (estado === 'Ausente' ? '✗' : '—');
+                        $(this).html(`<span class="badge ${clase} px-3 py-2">${icono}</span>`)
+                            .toggleClass('celda-cambiada', edicion.activa && edicion.asis.has(`${id}|${encId}`) && !presenteSinEfecto)
+                            .toggleClass('celda-auto', edicion.activa && esAuto)
+                            .toggleClass('celda-bloqueada', edicion.activa && bloqueado && estado !== 'Presente')
+                            .attr('title', !edicion.activa ? '' : (bloqueado
+                                ? `No llega al ${PRESENTISMO.porcentaje} %: no se puede marcar`
+                                : (esAuto ? 'Sin marcar: al guardar queda Ausente' : '')));
+                    });
+
+                    // Faltas y marca de "no llega"
+                    const color = est.sinPosibilidad ? 'text-danger' : (est.ausentes >= faltasPermitidas && PRESENTISMO.total > 0 ? 'text-warning' : 'text-success');
+                    fila.find('.celda-faltas').removeClass('text-danger text-warning text-success').addClass(color)
+                        .html(`${est.ausentes}<small class="text-muted fs-6">/${PRESENTISMO.total}</small>`);
+                    fila.toggleClass('fila-sin-posibilidad', est.sinPosibilidad);
+                    fila.find('.marca-sin-posibilidad').toggleClass('d-none', !est.sinPosibilidad);
+
+                    // Calificación
+                    let cal = edicion.cal.has(id) ? edicion.cal.get(id) : calGuardada(ins);
+                    if (est.sinPosibilidad && cal === 'Sin Calificar') cal = 'Ausente'; // la regla solo completa lo vacío
+                    const opciones = opcionesCalificacion(est.sinPosibilidad, completa, calGuardada(ins));
+                    if (!opciones.includes(cal)) { cal = calGuardada(ins); edicion.cal.delete(id); }
+                    if (edicion.cal.get(id) === calGuardada(ins)) edicion.cal.delete(id);
+
+                    const celdaCal = fila.find('.celda-cal');
+                    if (edicion.activa) {
+                        const ayuda = est.sinPosibilidad ? `No llega al ${PRESENTISMO.porcentaje} %: queda Ausente`
+                            : (!completa ? 'Se califica cuando estén tomadas todas las asistencias' : '');
+                        celdaCal.html(`<select class="form-select form-select-sm bg-dark text-white border-secondary" data-ins="${id}" title="${escapar(ayuda)}">
+                                ${opciones.map(op => `<option value="${escapar(op)}" ${op === cal ? 'selected' : ''}>${escapar(op)}</option>`).join('')}
+                            </select>`)
+                            .toggleClass('celda-cambiada', edicion.cal.has(id));
+                    } else {
+                        celdaCal.html(`<span class="badge ${CLASE_CAL[cal] || 'bg-secondary'} px-2 py-2" style="font-size: 0.7rem;">${escapar(cal)}</span>`)
+                            .removeClass('celda-cambiada');
+                    }
+                });
+
+                const n = edicion.asis.size + edicion.cal.size;
+                if (edicion.activa) {
+                    $('#btnEditarPlanilla').removeClass('btn-warning').addClass('btn-success')
+                        .find('span').text(n ? `Guardar (${n} cambio${n === 1 ? '' : 's'})` : 'Guardar');
+                    $('#btnEditarPlanilla i').attr('class', 'bi bi-floppy-fill me-1');
+                }
+            }
+
+            function entrarEdicion() {
+                edicion.activa = true;
+                $('body').addClass('modo-edicion');
+                $('#btnCancelarPlanilla, #ayudaPlanilla').removeClass('d-none');
+                // Mientras se edita la tabla, los modales y el cierre quedan deshabilitados.
+                $('.btn-tomar-asistencia, #btnAbrirCalificaciones, #btnCerrarCurso, [data-bs-target="#modalGestionarEncuentros"]').prop('disabled', true);
+                pintarPlanilla();
+            }
+
+            function hayCambiosPlanilla() { return edicion.asis.size + edicion.cal.size > 0; }
+            window.addEventListener('beforeunload', (e) => {
+                if (edicion.activa && hayCambiosPlanilla()) { e.preventDefault(); e.returnValue = ''; }
+            });
+
+            $(document).on('click', '.modo-edicion .celda-asis', function () {
+                if (CURSO_CERRADO) return;
+                const id = String($(this).data('ins'));
+                const encId = String($(this).data('enc'));
+                const ins = insPorId.get(id);
+                const est = estadoFila(ins, encuentrosTomados());
+                const actual = asisEditada(ins).get(encId); // sin contar el autocompletado
+                const nuevo = actual === 'Presente' ? 'Ausente' : 'Presente';
+                // A quien no llega al 80 % no se le puede poner Presente (sí sacárselo).
+                if (nuevo === 'Presente' && est.bloqueadoEn(encId)) {
+                    Swal.fire({ toast: true, position: 'top-end', timer: 2500, showConfirmButton: false, icon: 'info',
+                        title: `${nombreDe(ins)} no llega al ${PRESENTISMO.porcentaje} %` });
+                    return;
+                }
+                const clave = `${id}|${encId}`;
+                if (asisGuardada(ins).get(encId) === nuevo) edicion.asis.delete(clave);
+                else edicion.asis.set(clave, nuevo);
+                pintarPlanilla();
+            });
+
+            $(document).on('change', '.celda-cal select', function () {
+                const id = String($(this).data('ins'));
+                edicion.cal.set(id, $(this).val());
+                pintarPlanilla();
+            });
+
+            $('#btnCancelarPlanilla').click(async function () {
+                if (hayCambiosPlanilla()) {
+                    const r = await Swal.fire({ icon: 'question', title: '¿Descartar los cambios?', showCancelButton: true,
+                        confirmButtonText: 'Sí, descartar', cancelButtonText: 'Seguir editando' });
+                    if (!r.isConfirmed) return;
+                }
+                edicion.asis.clear(); edicion.cal.clear();
+                location.reload();
+            });
+
+            $('#btnEditarPlanilla').click(async function () {
+                if (!edicion.activa) return entrarEdicion();
+
+                // Resumen y avisos ANTES de guardar.
+                const tomados = encuentrosTomados();
+                const completa = asistenciaCompletaAhora(tomados);
+                const autoPorEnc = new Map();
+                const presentesSinEfecto = [];
+                const sinCalificar = [];
+                inscriptosData.forEach(ins => {
+                    const id = String(ins.idInscripcionOficial);
+                    const est = estadoFila(ins, tomados);
+                    est.auto.forEach(e => autoPorEnc.set(e, (autoPorEnc.get(e) || 0) + 1));
+                    for (const [clave, estado] of edicion.asis) {
+                        const [i, e] = clave.split('|');
+                        if (i === id && estado === 'Presente' && est.bloqueadoEn(e)) presentesSinEfecto.push(nombreDe(ins));
+                    }
+                    const cal = edicion.cal.has(id) ? edicion.cal.get(id) : calGuardada(ins);
+                    if (completa && !est.sinPosibilidad && cal === 'Sin Calificar') sinCalificar.push(nombreDe(ins));
+                });
+
+                const numeroDe = (encId) => (ENCUENTROS.find(e => e.id === encId) || {}).numero;
+                const totalAuto = [...autoPorEnc.values()].reduce((a, b) => a + b, 0);
+                const n = edicion.asis.size + edicion.cal.size;
+                if (!n && !totalAuto) {
+                    edicion.activa = false;
+                    return location.reload();
+                }
+                const faltan = ENCUENTROS.filter(e => !tomados.has(e.id)).map(e => 'E' + e.numero);
+                const faltanCrear = Math.max(PRESENTISMO.total - ENCUENTROS.length, 0);
+
+                const partes = [`<p class="mb-2">Se van a guardar <b>${n}</b> cambio${n === 1 ? '' : 's'}.</p>`];
+                if (totalAuto) {
+                    partes.push(`<p class="mb-2">Se completan como <b>Ausente</b> ${totalAuto} asistencia${totalAuto === 1 ? '' : 's'} sin marcar: ` +
+                        [...autoPorEnc].map(([e, c]) => `E${numeroDe(e)} (${c})`).join(', ') + '.</p>');
+                }
+                if (presentesSinEfecto.length) {
+                    partes.push(`<p class="mb-2 text-warning">⚠️ No se registra el presente de quien no llega al ${PRESENTISMO.porcentaje} %: ${presentesSinEfecto.map(escapar).join(', ')}.</p>`);
+                }
+                if (completa && sinCalificar.length) {
+                    partes.push(`<p class="mb-2 text-warning">⚠️ ${sinCalificar.length} persona${sinCalificar.length === 1 ? '' : 's'} llega${sinCalificar.length === 1 ? '' : 'n'} al ${PRESENTISMO.porcentaje} % y todavía no tiene${sinCalificar.length === 1 ? '' : 'n'} calificación:<br><small>${sinCalificar.map(escapar).join('<br>')}</small></p>`);
+                }
+                if (!completa) {
+                    const detalle = [faltan.length ? `faltan ${faltan.join(', ')}` : '', faltanCrear ? `faltan crear ${faltanCrear} encuentro${faltanCrear === 1 ? '' : 's'}` : '']
+                        .filter(Boolean).join(' y ');
+                    partes.push(`<p class="mb-0 text-muted small">Las calificaciones se habilitan cuando estén tomadas todas las asistencias${detalle ? ` (${detalle})` : ''}.</p>`);
+                }
+
+                const r = await Swal.fire({
+                    icon: (presentesSinEfecto.length || (completa && sinCalificar.length)) ? 'warning' : 'question',
+                    title: 'Revisá antes de guardar',
+                    html: `<div class="text-start">${partes.join('')}</div>`,
+                    showCancelButton: true,
+                    confirmButtonText: 'Guardar',
+                    cancelButtonText: 'Volver a editar'
+                });
+                if (!r.isConfirmed) return;
+
+                const btn = $(this).prop('disabled', true);
+                const payload = {
+                    asistencias: [...edicion.asis].map(([clave, estado]) => {
+                        const [idInscripcionOficial, encuentroId] = clave.split('|');
+                        return { idInscripcionOficial, encuentroId, estado };
+                    }),
+                    calificaciones: [...edicion.cal].map(([idInscripcionOficial, calificacion]) => ({ idInscripcionOficial, calificacion }))
+                };
+                $.ajax({
+                    url: '/inscripto/curso/<%= cursoLocal.idOfertaOficial %>/planilla',
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(payload),
+                    success: (res) => {
+                        edicion.asis.clear(); edicion.cal.clear(); // ya guardado: que no pregunte al recargar
+                        const avisos = [];
+                        if (res.bloqueados?.length) avisos.push(`No se registró el presente de: ${res.bloqueados.map(escapar).join(', ')}.`);
+                        if (res.rechazadas?.length) avisos.push('Calificaciones no guardadas:<br>' + res.rechazadas.map(x => `${escapar(x.nombre)}: ${escapar(x.motivo)}`).join('<br>'));
+                        if (!avisos.length) return location.reload();
+                        Swal.fire({ icon: 'info', title: 'Guardado con avisos', html: `<div class="text-start small">${avisos.join('<br><br>')}</div>` })
+                            .then(() => location.reload());
+                    },
+                    error: (xhr) => {
+                        btn.prop('disabled', false);
+                        Swal.fire('Error', xhr.responseJSON?.error || 'No se pudo guardar. Los cambios siguen en pantalla: probá de nuevo.', 'error');
+                    }
+                });
+            });
 
             // --- 1. GESTIÓN DE ENCUENTROS ---
 
@@ -631,8 +935,10 @@
                 inscriptosData.forEach(ins => {
                     const reg = (ins.asistencia || []).find(e => e.encuentroId.toString() === encuentroActual.id.toString());
                     if (bloqueadoEnEncuentro(ins, encuentroActual.id)) {
-                        // No llega al 80 %: no se le registra nada en este encuentro (no va en asistenciasTemp).
+                        // No llega al 80 %: no se le puede poner Presente. Si no tiene registro en este
+                        // encuentro queda Ausente (como en la planilla); si ya tiene, se conserva.
                         bloqueadosEncuentro.add(String(ins.idInscripcionOficial));
+                        if (!reg) asistenciasTemp[ins.idInscripcionOficial] = 'Ausente';
                     } else {
                         asistenciasTemp[ins.idInscripcionOficial] = reg ? reg.estado : 'Ausente';
                     }
@@ -665,7 +971,7 @@
                                         <small class="text-warning"><i class="bi bi-credit-card me-1"></i>${ins.dni}</small>
                                         ${bloqueado ? `<div><small class="text-danger"><i class="bi bi-slash-circle me-1"></i>No llega al ${PRESENTISMO.porcentaje} %</small></div>` : ''}
                                     </div>
-                                    ${bloqueado ? `<span class="badge bg-secondary">Sin registro</span>` : `
+                                    ${bloqueado ? `<span class="badge bg-danger bg-opacity-50">${escapar(estado || (ins.asistencia || []).find(r => String(r.encuentroId) === String(encuentroActual.id))?.estado || 'Ausente')}</span>` : `
                                     <div class="switch-asistencia" data-estado="${estado}">
                                         <div class="switch-slider"></div>
                                         <div class="switch-option opt-p">Presente</div>
@@ -772,7 +1078,9 @@
                 ).forEach(ins => {
                     const calActual = calificacionesTemp[ins.idInscripcionOficial];
                     const sinPosibilidad = Boolean(PRESENTISMO.sinPosibilidad[ins.idInscripcionOficial]);
-                    const opciones = sinPosibilidad ? OPCIONES_SIN_POSIBILIDAD : OPCIONES_CAL;
+                    const opciones = sinPosibilidad
+                        ? [...new Set([...(calActual && calActual !== 'Sin Calificar' ? [calActual] : []), ...OPCIONES_SIN_POSIBILIDAD])]
+                        : OPCIONES_CAL;
                     const options = opciones.map(op =>
                         `<option value="${op}" ${op === calActual ? 'selected' : ''}>${op}</option>`
                     ).join('');

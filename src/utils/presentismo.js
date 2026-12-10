@@ -46,4 +46,28 @@ function evaluar(inscripto, encuentros = [], total, excluirEncuentroId = null) {
     };
 }
 
-module.exports = { PORCENTAJE_MINIMO, totalEncuentros, minimoPresentes, evaluar };
+// Encuentros en los que ya se tomó asistencia: los que tienen al menos un registro.
+function encuentrosTomados(inscriptos = [], encuentros = []) {
+    const ids = new Set(encuentros.map(e => String(e._id)));
+    const tomados = new Set();
+    for (const ins of inscriptos) {
+        for (const reg of ins?.asistencia || []) {
+            const id = String(reg.encuentroId);
+            if (ids.has(id)) tomados.add(id);
+        }
+    }
+    return tomados;
+}
+
+// La asistencia del curso está completa cuando existen todos los encuentros planificados
+// y en todos se tomó asistencia. Recién ahí se puede calificar.
+function asistenciaCompleta(inscriptos = [], encuentros = [], total) {
+    if (!total || encuentros.length < total) return false;
+    const tomados = encuentrosTomados(inscriptos, encuentros);
+    return encuentros.every(e => tomados.has(String(e._id)));
+}
+
+module.exports = {
+    PORCENTAJE_MINIMO, totalEncuentros, minimoPresentes, evaluar,
+    encuentrosTomados, asistenciaCompleta
+};

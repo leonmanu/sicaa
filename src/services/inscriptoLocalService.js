@@ -359,6 +359,8 @@ class InscriptoLocalService {
             const presentismo = require('../utils/presentismo');
             const contexto = await asistenciaService.contextoPresentismo(cursoLocal);
             const porId = new Map(contexto.inscriptos.map(i => [String(i.idInscripcionOficial), i]));
+            // Se califica recién con todas las asistencias tomadas ("Baja de Inscripción", siempre).
+            const completa = presentismo.asistenciaCompleta(contexto.inscriptos, contexto.encuentros, contexto.total);
 
             const cambios = [];
             const rechazadas = [];
@@ -366,6 +368,10 @@ class InscriptoLocalService {
                 const ins = porId.get(String(cal.idInscripcionOficial));
                 if (!ins || !cal.calificacion || cal.calificacion === ins.calificacion) continue; // otro curso o sin cambio
 
+                if (!completa && !['Baja de Inscripción', 'Sin Calificar'].includes(cal.calificacion)) {
+                    rechazadas.push(`${ins.apellido}, ${ins.nombres}`);
+                    continue;
+                }
                 const { sinPosibilidad } = presentismo.evaluar(ins, contexto.encuentros, contexto.total);
                 if (sinPosibilidad && !['Ausente', 'Baja de Inscripción'].includes(cal.calificacion)) {
                     rechazadas.push(`${ins.apellido}, ${ins.nombres}`);

@@ -12,6 +12,7 @@ const {
     viewAsistencia,
     putCalificacion,
     postAsistencia,
+    postPlanilla,
     buscarCursantePorValor,
     postAltaManualCursante,
     getCierreAdministrativo,
@@ -28,6 +29,7 @@ router
     .get('/curso/:idOfertaOficial/registro', asegurarRegistro, viewRegistroCursantes)
     .get('/curso/:idOfertaOficial/asistencia', asegurarRegistro, viewAsistencia)
     .post('/asistencia', asegurarRegistro, postAsistencia)//ajax asistencia
+    .post('/curso/:idOfertaOficial/planilla', asegurarRegistro, postPlanilla) // edición en la tabla
 
     //cierre administrativo (asistencia + calificaciones completas)
     .get('/curso/:idOfertaOficial/cierre-administrativo', asegurarRegistro, getCierreAdministrativo)

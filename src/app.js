@@ -62,6 +62,7 @@ app.use('/cargo', require('./routes/cargoRoutes'));
 app.use('/asignaciones', require('./routes/asignacionRoutes'));
 app.use('/inscripto', require('./routes/inscriptoRouter'));
 app.use('/certificado', require('./routes/certificadoRouter'));
+app.use('/certificados-abc', require('./routes/certificadosAbcRoutes'));
 app.use('/publicaciones', require('./routes/publicacionRoutes'));
 app.use('/plantillas-dispositivo', require('./routes/plantillaDispositivoRoutes'));
 //test-drupal para probar sesión Drupal
