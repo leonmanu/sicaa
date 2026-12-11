@@ -118,11 +118,15 @@
         /* La firma flota sobre la línea: no ocupa lugar, así el certificado queda
            igual con o sin firma. Alto fijo para que todas se vean del mismo tamaño. */
         .firma-imagen {
+            --firma-h: 60px;      /* alto de una firma común */
+            --firma-apoyo: 6px;   /* cuánto apoya sobre la línea */
             position: absolute;
             left: 0;
             right: 0;
-            bottom: calc(100% - 6px); /* apoya un poco sobre la línea */
-            height: 60px;
+            /* Con --firma-base/--firma-alto (firmas con trazos largos) la imagen crece
+               y baja hasta que su trazo base queda sobre la línea; sin ellos, queda igual. */
+            height: calc(var(--firma-h) * var(--firma-alto, 1));
+            bottom: calc(100% - var(--firma-apoyo) + var(--firma-subir, 0mm) - var(--firma-h) * var(--firma-alto, 1) * (1 - var(--firma-base, 1)));
             display: flex;
             align-items: flex-end;
             justify-content: center;
@@ -204,7 +208,7 @@
                 -webkit-print-color-adjust: exact;
             }
 
-            .firma-imagen { height: 15mm; bottom: calc(100% - 1.5mm); -webkit-print-color-adjust: exact; }
+            .firma-imagen { --firma-h: 15mm; --firma-apoyo: 1.5mm; -webkit-print-color-adjust: exact; }
             .cert-cuerpo { font-size: 12pt !important; }
             .cert-nombre-curso { font-size: 16pt !important; }
         }
@@ -308,7 +312,7 @@
                                     <br>
                                     <div class="cert-firmas">
                                         <div class="firma-bloque">
-                                            <div class="firma-imagen">
+                                            <div class="firma-imagen" style="<%= data.curso?.firmaFormadorEstilo || '' %>">
                                                 <% if (data.curso?.firmaFormadorUrl) { %>
                                                     <img src="<%= data.curso.firmaFormadorUrl %>" alt="Firma de <%= data.curso?.formadorAbc %>">
                                                 <% } %>
