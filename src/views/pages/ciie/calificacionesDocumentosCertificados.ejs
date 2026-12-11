@@ -114,7 +114,21 @@
             padding-bottom: 10px;
         }
 
-        .firma-bloque { text-align: center; width: 40%; }
+        .firma-bloque { text-align: center; width: 40%; position: relative; }
+        /* La firma flota sobre la línea: no ocupa lugar, así el certificado queda
+           igual con o sin firma. Alto fijo para que todas se vean del mismo tamaño. */
+        .firma-imagen {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: calc(100% - 6px); /* apoya un poco sobre la línea */
+            height: 60px;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            pointer-events: none;
+        }
+        .firma-imagen img { max-height: 100%; max-width: 85%; object-fit: contain; }
         .firma-linea { border-top: 1px solid #333; margin-bottom: 5px; }
         .firma-label { font-size: 10px; color: #666; }
 
@@ -190,6 +204,7 @@
                 -webkit-print-color-adjust: exact;
             }
 
+            .firma-imagen { height: 15mm; bottom: calc(100% - 1.5mm); -webkit-print-color-adjust: exact; }
             .cert-cuerpo { font-size: 12pt !important; }
             .cert-nombre-curso { font-size: 16pt !important; }
         }
@@ -293,6 +308,11 @@
                                     <br>
                                     <div class="cert-firmas">
                                         <div class="firma-bloque">
+                                            <div class="firma-imagen">
+                                                <% if (data.curso?.firmaFormadorUrl) { %>
+                                                    <img src="<%= data.curso.firmaFormadorUrl %>" alt="Firma de <%= data.curso?.formadorAbc %>">
+                                                <% } %>
+                                            </div>
                                             <div class="firma-linea"></div>
                                             <div class="firma-label">Form. <%= data.curso?.formadorAbc %></div>
                                         </div>

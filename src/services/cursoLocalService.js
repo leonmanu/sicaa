@@ -15,6 +15,7 @@ const { ejecutarComo } = require('./contextoCiie');
 const CursoLocal = require('../models/CursoLocal');
 const Cargo = require('../models/Cargo');
 const CuilHelper = require('../utils/cuilHelper');
+const { urlFirmaFormador } = require('../utils/firmaFormador');
 
 // Calificaciones de una versión anterior que ABC no tiene → su equivalente en ABC.
 const CALIFICACIONES_VIEJAS = { 'Aprobado': 'Aprobó', 'Desaprobado': 'No acreditó' };
@@ -2287,6 +2288,7 @@ async rechazarCambiosPendientes(cursoLocalId, usuario = {}) {
                 dispositivo: curso.dispositivo,
                 siglaDispositivo: this._siglaDispositivo(curso.dispositivo),
                 formadorAbc: nombreCompletoLocal || curso.formadorAbc,
+                firmaFormadorUrl: urlFirmaFormador(persona),
                 claveCargo: claveCargo, // <--- NUEVA PROPIEDAD
                 areaNombre: nombreArea,  // <--- NUEVA PROPIEDAD
                 impresionDocumentos: curso.impresionDocumentos || {},
