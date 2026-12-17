@@ -47,7 +47,8 @@ class CursoLocalService {
         fechaInicioInscripcion.setDate(fechaInicioInscripcion.getDate() - 1)
         fechaInicioInscripcion.setHours(0, 0, 0, 0)
 
-        const anio = this._toNumberOrNull(data.anio) ?? new Date().getFullYear();
+        const anio = this._toNumberOrNull(data.anio)
+            ?? this._anioDesdeEncuentros(fechasEncuentrosNormalizadas) ?? new Date().getFullYear();
         const dispositivo = this._sanitizeString(data.dispositivo) || 'No especificado';
         const ciieId = this._sanitizeObjectId(data.ciieId) || this._sanitizeObjectId(usuario?.referenciaId);
         
@@ -71,7 +72,8 @@ class CursoLocalService {
             // Tiempos
             anio:    anio,
             cohorte: this._toNumberOrNull(data.cohorte) ?? 0,
-            itinerario: this._toNumberOrNull(data.itinerario) ?? 0,
+            // null = sin itinerario (0 es el pre-itinerario)
+            itinerario: this._normalizarItinerario(data.itinerario) ?? this._itinerarioDesdeEncuentros(fechasEncuentrosNormalizadas),
             idformato: this._toNumberOrNull(data.idformato) || 1,
             fechaInicioInscripcion: this._toDateOrNull(fechaInicioInscripcion),
             fechaFinInscripcion:  this._toDateOrNull(data.fechasEncuentros[0]),
@@ -1309,6 +1311,8 @@ class CursoLocalService {
             fechaFinInscripcion: oferta.fechaFinInscripcion || cursoLocal.fechaFinInscripcion,
             fechaInicioCurso: oferta.fechaInicioCurso || cursoLocal.fechaInicioCurso,
             fechaFinCurso: oferta.fechaFinCurso || cursoLocal.fechaFinCurso,
+            // Itinerario definitivo elegido al vincular; si no viene, queda el que cargó el formador.
+            itinerario: this._normalizarItinerario(data.itinerario) ?? cursoLocal.itinerario,
             creadoPor: this._sanitizeString(usuario?.email) || cursoLocal.creadoPor
         };
 
@@ -1353,6 +1357,14 @@ class CursoLocalService {
             const err = new Error('El curso no tiene idCursoOriginal para crear la oferta en ABC.');
             err.statusCode = 400;
             throw err;
+        }
+
+        // Itinerario definitivo elegido al abrir la inscripción. Se guarda antes del alta
+        // porque viaja a ABC en el campo "numero" y después no se puede editar allá.
+        const itinerarioElegido = this._normalizarItinerario(data.itinerario);
+        if (itinerarioElegido !== null && itinerarioElegido !== cursoLocal.itinerario) {
+            await cursoLocalRepo.actualizarPendiente(cursoLocalId, { itinerario: itinerarioElegido });
+            cursoLocal.itinerario = itinerarioElegido;
         }
 
         await sesionService.asegurarSesion();
@@ -1577,20 +1589,16 @@ async editarCursoPorId(cursoId, data = {}, usuario = {}) {
     // Solo viene si en el formulario se tocó el período de inscripción.
     const periodoInscripcion = this._normalizarPeriodoInscripcion(data.periodoInscripcion);
 
-    const dispositivoNuevo = this._sanitizeString(data.dispositivo) || cursoLocal.dispositivo;
-    const anioNuevo = this._toNumberOrNull(data.anio) ?? cursoLocal.anio;
-    let itinerarioFinal = this._toNumberOrNull(data.itinerario);
-
-    if (dispositivoNuevo !== cursoLocal.dispositivo || anioNuevo !== cursoLocal.anio) {
-        itinerarioFinal = await this._calcularProximoItinerario(cursoLocal.ciieId, anioNuevo, dispositivoNuevo);
-    } else if (itinerarioFinal === null) {
-        itinerarioFinal = cursoLocal.itinerario;
-    }
-
     let fechasNormalizadas = null;
     if (Array.isArray(data.fechasEncuentros) && data.fechasEncuentros.length > 0) {
         fechasNormalizadas = this._normalizeFechasEncuentros(data.fechasEncuentros);
     }
+
+    const dispositivoNuevo = this._sanitizeString(data.dispositivo) || cursoLocal.dispositivo;
+    // Vale el año que vino (puede ser elegido a mano); si no vino, el del primer encuentro.
+    const anioNuevo = this._toNumberOrNull(data.anio) ?? this._anioDesdeEncuentros(fechasNormalizadas) ?? cursoLocal.anio;
+    // El itinerario solo cambia si viene uno válido; cambiar dispositivo o año no lo recalcula.
+    const itinerarioFinal = this._normalizarItinerario(data.itinerario) ?? cursoLocal.itinerario;
 
     const update = {
         dispositivo:        dispositivoNuevo,
@@ -1810,14 +1818,8 @@ async rechazarCambiosPendientes(cursoLocalId, usuario = {}) {
 
         const dispositivoNuevo = this._sanitizeString(data.dispositivo) || cursoLocal.dispositivo;
         const anioNuevo = this._toNumberOrNull(data.anio) ?? cursoLocal.anio;
-        let itinerarioFinal = this._toNumberOrNull(data.itinerario);
-
-        // Si se cambió dispositivo o año, recalcula itinerario
-        if (dispositivoNuevo !== cursoLocal.dispositivo || anioNuevo !== cursoLocal.anio) {
-            itinerarioFinal = await this._calcularProximoItinerario(cursoLocal.ciieId, anioNuevo, dispositivoNuevo);
-        } else if (itinerarioFinal === null) {
-            itinerarioFinal = cursoLocal.itinerario;
-        }
+        // El itinerario solo cambia si viene uno válido; cambiar dispositivo o año no lo recalcula.
+        const itinerarioFinal = this._normalizarItinerario(data.itinerario) ?? cursoLocal.itinerario;
 
         const update = {
             dispositivo: dispositivoNuevo,
@@ -1846,6 +1848,9 @@ async rechazarCambiosPendientes(cursoLocalId, usuario = {}) {
         if (Array.isArray(data.fechasEncuentros) && data.fechasEncuentros.length > 0) {
             encuentrosNuevos = this._normalizeFechasEncuentros(data.fechasEncuentros);
             update.cantidadEncuentros = encuentrosNuevos.length;
+            if (this._toNumberOrNull(data.anio) === null) {
+                update.anio = this._anioDesdeEncuentros(encuentrosNuevos) ?? update.anio;
+            }
         }
 
         Object.keys(update).forEach((key) => {
@@ -2060,7 +2065,7 @@ async rechazarCambiosPendientes(cursoLocalId, usuario = {}) {
                 // Para usuarios Persona, cambiar a estado dormido
                 const update = {
                     estado: 'dormido',
-                    itinerario: 0,
+                    itinerario: null, // 0 ya no significa "sin itinerario": es el pre-itinerario de febrero
                     datosPrevios: {
                         estado: curso.estado,
                         itinerario: curso.itinerario,
@@ -2669,33 +2674,34 @@ _buildNombreCompleto(inscripto = {}) {
         return mapa[value] || '';
     }
 
-    async _calcularProximoItinerario(ciieId, anio, dispositivo) {
-        const anioNum = this._toNumberOrNull(anio);
-        const dispositivoStr = this._sanitizeString(dispositivo);
-        
-        if (anioNum === null || !dispositivoStr) {
-            return 1;
-        }
+    // Año e itinerario se deducen del primer encuentro (en hora argentina). El formulario los
+    // propone y se pueden cambiar a mano; acá solo se usan si no vino un valor. null si no hay fechas.
+    _primerDiaEncuentro(fechas = []) {
+        const dias = (fechas || []).map(f => this._toDateString(f)).filter(Boolean).sort();
+        return dias[0] || null;
+    }
 
-        const cursosDelDispositivo = await cursoLocalRepo.getPorCiieAnioDispositivo(
-            ciieId,
-            anioNum,
-            dispositivoStr
-        );
+    _anioDesdeEncuentros(fechas = []) {
+        const dia = this._primerDiaEncuentro(fechas);
+        return dia ? Number(dia.slice(0, 4)) : null;
+    }
 
-        if (!cursosDelDispositivo || cursosDelDispositivo.length === 0) {
-            return 1; // Primer curso de este dispositivo
-        }
+    // Cortes tomados de los cursos 2026: enero a marzo = 0, abril a julio = 1, agosto a diciembre = 2.
+    // Si se cambian, cambiar también proximoItinerario() en views/pages/curso/cursoLocalList.ejs.
+    _itinerarioDesdeEncuentros(fechas = []) {
+        const dia = this._primerDiaEncuentro(fechas);
+        if (!dia) return null;
+        const mes = Number(dia.slice(5, 7));
+        if (mes <= 3) return 0;
+        return mes <= 7 ? 1 : 2;
+    }
 
-        const itinerarios = cursosDelDispositivo
-            .map(c => this._toNumberOrNull(c.itinerario))
-            .filter(it => it !== null);
-
-        if (itinerarios.length === 0) {
-            return 1;
-        }
-
-        return Math.max(...itinerarios) + 1;
+    // Itinerarios válidos: 0 = pre-itinerario (febrero), 1 y 2 = cada semestre.
+    // Devuelve null si no vino o no es válido; null significa "sin itinerario".
+    _normalizarItinerario(valor) {
+        if (valor === undefined || valor === null || valor === '') return null;
+        const n = Number(valor);
+        return [0, 1, 2].includes(n) ? n : null;
     }
 
     _parseAbcActionResponse(raw) {

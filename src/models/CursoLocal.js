@@ -20,7 +20,7 @@ const cursoSchema = new mongoose.Schema({
     // Tiempos
     anio: Number,
     cohorte: { type: Number, default: 0 },
-    itinerario: { type: Number, default: 0 },
+    itinerario: { type: Number, enum: [0, 1, 2, null], default: null }, // 0 = pre-itinerario (febrero), 1 y 2 = semestres; null = sin itinerario
     idformato: {
         type: String,
         enum: ['1', '2', '3', '4', '5'], // 1: Sin definir, 2: Presencial, 3: Sincrónico Virtual, 4: Virtual (legado), 5: Combinado

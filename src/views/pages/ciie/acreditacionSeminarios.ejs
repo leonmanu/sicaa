@@ -40,7 +40,7 @@
                             <li>
                                 <a class="link-light" target="_blank" rel="noopener"
                                    href="/ciie/calificaciones/documentos?tipo=certificados&cursoIds=<%= encodeURIComponent(s.idOfertaOficial) %>"><%= s.nombrePropuesta %></a>
-                                (<%= s.anio ?? '-' %> • I<%= s.itinerario ?? 0 %>): <%= s.cantidad %>
+                                (<%= s.anio ?? '-' %> • I<%= s.itinerario ?? '-' %>): <%= s.cantidad %>
                             </li>
                         <% }) %>
                     </ul>
@@ -125,7 +125,7 @@
                             data-cantcerti="${item.cantcerti}">
                     </td>
                     <td><div class="fw-bold" style="font-size:0.85rem;">${item.nombrePropuesta}</div></td>
-                    <td><small class="text-muted">${item.anio ?? '-'} • I${item.itinerario ?? 0}</small></td>
+                    <td><small class="text-muted">${item.anio ?? '-'} • I${item.itinerario ?? '-'}</small></td>
                     <td><span class="badge bg-warning text-dark">${item.pendientesCantidad}</span></td>
                     <td><span class="badge bg-success">${item.certificados}</span></td>
                     <td class="estado-certificacion text-muted">Sin certificar</td>

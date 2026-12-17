@@ -253,7 +253,7 @@
                                             <p class="mb-1 text-muted small">
                                                 <strong>Dispositivo:</strong> <%= curso.dispositivo %><br>
                                                 <strong>Área:</strong> <%= curso.cargoId?.areaId?.nombre || 'Sin área' %><br>
-                                                <strong>Año:</strong> <%= curso.anio %> | <strong>Itinerario:</strong> <%= curso.itinerario || 0 %><br>
+                                                <strong>Año:</strong> <%= curso.anio %> | <strong>Itinerario:</strong> <%= curso.itinerario ?? '-' %><br>
                                                 <strong>Inicio:</strong>
                                                 <%
                                                     let fechaInicioTexto = '-';

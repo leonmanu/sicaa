@@ -50,11 +50,11 @@
                                         <%
                                             const combosCohorteSet = new Set();
                                             (cursosPendientes || []).forEach(c => {
-                                                combosCohorteSet.add(`${c.anio ?? 0}-${c.itinerario ?? 0}`);
+                                                combosCohorteSet.add(`${c.anio ?? 0}_${c.itinerario ?? '-'}`);
                                             });
                                             const combosCohorte = Array.from(combosCohorteSet).sort((a, b) => {
-                                                const [aAnio, aIti] = a.split('-').map(Number);
-                                                const [bAnio, bIti] = b.split('-').map(Number);
+                                                const [aAnio, aIti] = a.split('_').map(v => (v === '-' ? -1 : Number(v)));
+                                                const [bAnio, bIti] = b.split('_').map(v => (v === '-' ? -1 : Number(v)));
                                                 if (bAnio !== aAnio) return bAnio - aAnio;
                                                 return bIti - aIti;
                                             });
@@ -63,7 +63,7 @@
                                         <select id="filtroCohorte" class="form-select form-select-sm bg-dark border-secondary text-white fw-normal text-lowercase" style="min-width: 110px;">
                                             <option value="todas">Todas</option>
                                             <% combosCohorte.forEach(combo => { %>
-                                                <option value="<%= combo %>" <% if (combo === comboCohorteMax) { %>selected<% } %>><%= combo.replace('-', ' • I') %></option>
+                                                <option value="<%= combo %>" <% if (combo === comboCohorteMax) { %>selected<% } %>><%= combo.replace('_', ' • I') %></option>
                                             <% }) %>
                                         </select>
                                     </div>
@@ -92,8 +92,8 @@
                                         <td>
                                             <small><%= curso.cargoId?.areaId?.nombre || 'Area sin definir' %></small>
                                         </td>
-                                        <td data-key="<%= curso.anio ?? 0 %>-<%= curso.itinerario ?? 0 %>">
-                                            <span><%= curso.anio || '-' %> • <b>I</b><%= curso.itinerario ?? 0 %></span>
+                                        <td data-key="<%= curso.anio ?? 0 %>_<%= curso.itinerario ?? '-' %>">
+                                            <span><%= curso.anio || '-' %> • <b>I</b><%= curso.itinerario ?? '-' %></span>
                                         </td>
                                         <td data-order="<%= curso.fechaFinInscripcion ? new Date(curso.fechaFinInscripcion).getTime() : 0 %>">
                                             <%=
@@ -175,7 +175,7 @@
                             <input type="text" class="form-control bg-dark border-secondary text-white" id="editarTituloFormulario" name="tituloFormulario">
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label">Anio</label>
+                            <label class="form-label">Año</label>
                             <input type="number" class="form-control bg-dark border-secondary text-white" id="editarAnio" name="anio" min="2000" max="2100">
                         </div>
                         <div class="col-md-3">
@@ -251,6 +251,11 @@
                         Curso local: <strong id="nombreCursoSeleccionado"></strong>
                     </div>
 
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <label for="itinerarioVinculo" class="form-label small fw-bold mb-0">ITINERARIO DEFINITIVO</label>
+                        <select id="itinerarioVinculo" class="form-select form-select-sm bg-dark border-secondary text-white w-auto"></select>
+                    </div>
+
                     <div class="mb-3">
                         <input id="buscarOfertaOficial" class="form-control bg-dark border-secondary text-white" placeholder="Buscar oferta oficial por ID, nombre, dispositivo o formador...">
                     </div>
@@ -311,11 +316,11 @@
             return new Promise(resolve => setTimeout(resolve, ms));
         }
 
-        async function crearCursoEnAbc(cursoLocalId) {
+        async function crearCursoEnAbc(cursoLocalId, itinerario = '') {
             const response = await fetch('/ciie/cursos/nuevo/publicar', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ cursoLocalId })
+                body: JSON.stringify({ cursoLocalId, itinerario })
             });
 
             const result = await response.json();
@@ -339,6 +344,51 @@
             return result;
         }
 
+        // ── Itinerario definitivo al abrir la inscripción ──
+        // 0 = pre-itinerario (capacitaciones en servicio de febrero). Vacío = dejar el que cargó el formador.
+        const ITINERARIOS_OPCIONES = [0, 1, 2];
+
+        function etiquetaItinerario(it) {
+            if (!Number.isInteger(it)) return 'Sin itinerario';
+            return it === 0 ? 'I0 (pre-itinerario)' : `I${it}`;
+        }
+
+        function opcionesItinerarioHtml(textoDejar) {
+            return `<option value="">${textoDejar}</option>`
+                + ITINERARIOS_OPCIONES.map(it => `<option value="${it}">${etiquetaItinerario(it)}</option>`).join('');
+        }
+
+        function resumenItinerariosHtml(ids) {
+            const conteo = new Map();
+            ids.forEach(id => {
+                const it = cursosById.get(String(id))?.itinerario;
+                const clave = Number.isInteger(it) ? it : null;
+                conteo.set(clave, (conteo.get(clave) || 0) + 1);
+            });
+            return [...conteo.entries()]
+                .sort((a, b) => (a[0] ?? -1) - (b[0] ?? -1))
+                .map(([it, n]) => `<b>${etiquetaItinerario(it)}</b>: ${n} ${n === 1 ? 'curso' : 'cursos'}`)
+                .join(' · ');
+        }
+
+        function selectorItinerarioHtml(ids) {
+            return `
+            <div class="text-start mt-3 ps-4 small">
+                <div class="mb-2">Itinerario cargado: ${resumenItinerariosHtml(ids)}</div>
+                <label for="swalItinerario" class="form-label mb-1">Itinerario definitivo</label>
+                <select id="swalItinerario" class="form-select form-select-sm w-auto">
+                    ${opcionesItinerarioHtml(ids.length === 1 ? 'Dejar como está' : 'Dejar como están')}
+                </select>
+            </div>`;
+        }
+
+        function leerConfirmacion() {
+            return {
+                publicarEnRedes: document.getElementById('swalPublicarRedes').checked,
+                itinerario: document.getElementById('swalItinerario').value // '' = dejar como están
+            };
+        }
+
         const CHECKBOX_REDES_HTML = `
             <div class="form-check text-start mt-3 ps-4">
                 <input class="form-check-input" type="checkbox" id="swalPublicarRedes" checked>
@@ -356,16 +406,16 @@
             const confirm = await Swal.fire({
                 icon: 'question',
                 title: 'Crear cursos en ABC',
-                html: `Se crearán ${ids.length} cursos con una pausa aleatoria de 3 a 4 segundos entre cada alta.${CHECKBOX_REDES_HTML}`,
+                html: `Se crearán ${ids.length} cursos con una pausa aleatoria de 3 a 4 segundos entre cada alta.${selectorItinerarioHtml(ids)}${CHECKBOX_REDES_HTML}`,
                 showCancelButton: true,
                 confirmButtonText: 'Si, comenzar',
                 cancelButtonText: 'Cancelar',
-                preConfirm: () => document.getElementById('swalPublicarRedes').checked
+                preConfirm: leerConfirmacion
             });
 
             if (!confirm.isConfirmed) return;
 
-            const publicarEnRedes = confirm.value;
+            const { publicarEnRedes, itinerario } = confirm.value;
 
             setBotonesLoteEstado(true);
 
@@ -386,7 +436,7 @@
                 const curso = cursosById.get(String(cursoId));
 
                 try {
-                    const resultado = await crearCursoEnAbc(cursoId);
+                    const resultado = await crearCursoEnAbc(cursoId, itinerario);
                     ok += 1;
                     const verif = resultado.verificacionAbc;
                     if (verif && verif.ok !== true) {
@@ -511,6 +561,8 @@
                 const nombre = $(this).data('curso-nombre');
                 $('#cursoLocalIdSeleccionado').val(cursoId);
                 $('#nombreCursoSeleccionado').text(nombre || '');
+                const itActual = cursosById.get(String(cursoId))?.itinerario;
+                $('#itinerarioVinculo').html(opcionesItinerarioHtml(`Dejar como está (${etiquetaItinerario(itActual)})`)).val('');
                 const modal = new bootstrap.Modal(document.getElementById('modalVincularOficial'));
                 modal.show();
             });
@@ -537,7 +589,7 @@
                     const response = await fetch('/ciie/cursos/nuevo/vincular', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ cursoLocalId, idOfertaOficial, ofertaRaw })
+                        body: JSON.stringify({ cursoLocalId, idOfertaOficial, ofertaRaw, itinerario: $('#itinerarioVinculo').val() })
                     });
                     const result = await response.json();
 
@@ -651,20 +703,20 @@
                 const confirm = await Swal.fire({
                     icon: 'question',
                     title: 'Crear oferta en ABC',
-                    html: `Se va a crear y vincular la oferta oficial para: ${nombre}${CHECKBOX_REDES_HTML}`,
+                    html: `Se va a crear y vincular la oferta oficial para: ${nombre}${selectorItinerarioHtml([cursoLocalId])}${CHECKBOX_REDES_HTML}`,
                     showCancelButton: true,
                     confirmButtonText: 'Si, crear y vincular',
                     cancelButtonText: 'Cancelar',
-                    preConfirm: () => document.getElementById('swalPublicarRedes').checked
+                    preConfirm: leerConfirmacion
                 });
 
                 if (!confirm.isConfirmed) return;
 
                 try {
-                    const result = await crearCursoEnAbc(cursoLocalId);
+                    const result = await crearCursoEnAbc(cursoLocalId, confirm.value.itinerario);
                     await mostrarVerificacionAbc(result.verificacionAbc, `Oferta ${result.abc?.idOfertaOficial || ''} creada`);
 
-                    if (confirm.value) {
+                    if (confirm.value.publicarEnRedes) {
                         try {
                             const pubResult = await encolarPublicacion(cursoLocalId);
                             await Swal.fire({

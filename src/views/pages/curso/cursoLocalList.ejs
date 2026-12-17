@@ -175,18 +175,47 @@
 
                     <div class="row g-3">
 
+                        <!-- Primero las fechas: de la primera se deducen año e itinerario -->
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">FECHAS DE ENCUENTROS <span class="text-danger">*</span></label>
+                            <div id="listaFechasEncuentros" class="d-grid gap-2"></div>
+                            <button type="button" class="btn btn-sm btn-outline-warning mt-2" id="btnAgregarFechaEncuentro">
+                                <i class="bi bi-calendar-plus me-1"></i>Agregar fecha
+                            </button>
+                        </div>
+
+                        <div class="col-6">
+                            <label class="form-label small fw-bold">HORA (todos los encuentros) <span class="text-danger">*</span></label>
+                            <input type="time" class="form-control bg-dark border-secondary text-white"
+                                   id="horaEncuentro" name="horaEncuentro" value="18:00" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-bold">ENCUENTROS <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control bg-dark border-secondary text-white"
+                                   id="cantidadEncuentros" name="cantidadEncuentros" min="1" value="" required readonly>
+                        </div>
+
                         <div class="col-6">
                             <label class="form-label small fw-bold">AÑO <span class="text-danger">*</span></label>
                             <input type="number" class="form-control bg-dark border-secondary text-white"
-                                   id="anio" name="anio" value="<%= new Date().getFullYear() %>" required>
+                                   id="anio" name="anio" value="<%= new Date().getFullYear() %>" required
+                                   title="Se calcula con la primera fecha; se puede cambiar a mano">
                         </div>
                         <div class="col-6">
                             <label class="form-label small fw-bold">ITINERARIO <span class="text-danger">*</span></label>
                             <select class="form-select bg-dark border-secondary text-white"
-                                    id="itinerario" name="itinerario">
+                                    id="itinerario" name="itinerario"
+                                    title="Se calcula con la primera fecha; se puede cambiar a mano">
+                                <option value="0">0 (pre-itinerario)</option>
                                 <option value="1" selected>1</option>
                                 <option value="2">2</option>
                             </select>
+                        </div>
+                        <div class="col-12 d-none" id="avisoAnioItinerario">
+                            <div class="alert alert-warning py-2 px-3 mb-0 small d-flex align-items-center justify-content-between gap-2">
+                                <span id="avisoAnioItinerarioTexto"></span>
+                                <button type="button" class="btn btn-sm btn-outline-dark text-nowrap" id="btnRecalcularAnioItinerario">Usar los de la fecha</button>
+                            </div>
                         </div>
 
                         <div class="col-6">
@@ -199,24 +228,6 @@
                                 <option value="5">Combinado</option>
                                 <option value="1">Sin definir</option>
                             </select>
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label small fw-bold">HORA (todos los encuentros) <span class="text-danger">*</span></label>
-                            <input type="time" class="form-control bg-dark border-secondary text-white"
-                                   id="horaEncuentro" name="horaEncuentro" value="18:00" required>
-                        </div>
-
-                        <div class="col-6">
-                            <label class="form-label small fw-bold">ENCUENTROS <span class="text-danger">*</span></label>
-                            <input type="number" class="form-control bg-dark border-secondary text-white"
-                                   id="cantidadEncuentros" name="cantidadEncuentros" min="1" value="" required readonly>
-                        </div>
-                        <div class="col-12">
-                            <label class="form-label small fw-bold">FECHAS DE ENCUENTROS <span class="text-danger">*</span></label>
-                            <div id="listaFechasEncuentros" class="d-grid gap-2"></div>
-                            <button type="button" class="btn btn-sm btn-outline-warning mt-2" id="btnAgregarFechaEncuentro">
-                                <i class="bi bi-calendar-plus me-1"></i>Agregar fecha
-                            </button>
                         </div>
 
                         <!-- Período de inscripción en ABC: solo al editar un curso ya publicado -->
@@ -428,6 +439,9 @@ $('#btnAltaCurso').on('click', function() {
     // 3. Restauramos los valores por defecto que NO deben estar vacíos
     $('#anio').val(new Date().getFullYear());
     $('#itinerario').val('1');
+    window.itinerarioElegidoAMano = false;
+    window.anioElegidoAMano = false;
+    $('#avisoAnioItinerario').addClass('d-none');
     $('#horaEncuentro').val('18:00');
     $('#cupo').val('30');
     $('#drupalNivel').val('<%= cargo?.areaId?.nivel || "" %>');
@@ -470,11 +484,53 @@ $('#btnAltaCurso').on('click', function() {
             return n >= 8 ? 0.48 : 0.44;
         }
 
+        // Itinerario según el mes del primer encuentro (cortes tomados de los cursos 2026):
+        // enero a marzo = 0 (pre-itinerario), abril a julio = 1, agosto a diciembre = 2.
         function proximoItinerario(fecha) {
             if (!fecha) return 1;
-            const corte = new Date(fecha.getFullYear(), 5, 30, 23, 59, 59); // 30 de junio
-            return fecha <= corte ? 1 : 2;
+            const mes = fecha.getMonth() + 1;
+            if (mes <= 3) return 0;
+            return mes <= 7 ? 1 : 2;
         }
+
+        // Año e itinerario se calculan con la primera fecha, salvo que se hayan cambiado a mano.
+        // Si quedan distintos de lo que dice la fecha, se avisa (pero se respeta la elección).
+        function sugerirItinerario(fecha) {
+            if (fecha) {
+                if (!window.anioElegidoAMano) $('#anio').val(fecha.getFullYear());
+                if (!window.itinerarioElegidoAMano) $('#itinerario').val(proximoItinerario(fecha));
+            }
+            actualizarAvisoAnioItinerario();
+        }
+
+        function actualizarAvisoAnioItinerario() {
+            const fecha = parseDateOnly(getFechasEncuentro()[0]);
+            const avisos = [];
+            if (fecha) {
+                const anioFecha = fecha.getFullYear();
+                const itFecha = proximoItinerario(fecha);
+                if (Number($('#anio').val()) !== anioFecha) avisos.push(`año ${anioFecha}`);
+                if (Number($('#itinerario').val()) !== itFecha) avisos.push(`itinerario ${itFecha}`);
+            }
+            $('#avisoAnioItinerarioTexto').text(avisos.length
+                ? `Según la primera fecha correspondería ${avisos.join(' e ')}. Si es a propósito, dejalo así.`
+                : '');
+            $('#avisoAnioItinerario').toggleClass('d-none', avisos.length === 0);
+        }
+
+        $(document).on('change', '#itinerario', function () {
+            window.itinerarioElegidoAMano = true;
+            actualizarAvisoAnioItinerario();
+        });
+        $(document).on('input change', '#anio', function () {
+            window.anioElegidoAMano = true;
+            actualizarAvisoAnioItinerario();
+        });
+        $(document).on('click', '#btnRecalcularAnioItinerario', function () {
+            window.anioElegidoAMano = false;
+            window.itinerarioElegidoAMano = false;
+            sugerirItinerario(parseDateOnly(getFechasEncuentro()[0]));
+        });
 
         function toDateOnlyLocal(date) {
             if (!date) return '';
@@ -529,7 +585,7 @@ $('#btnAltaCurso').on('click', function() {
             $('#drupalDiaDictado').val(dias[primeraFecha.getDay()]);
             
             // Recalcular itinerario
-            $('#itinerario').val(proximoItinerario(primeraFecha));
+            sugerirItinerario(primeraFecha);
             
             // Completar las siguientes fechas automáticamente
             completarFechasFaltantes();
@@ -647,6 +703,7 @@ $('#btnAltaCurso').on('click', function() {
 
             actualizarCantidadEncuentrosDesdeFechas();
             actualizarSugerenciaPeriodo();
+            actualizarAvisoAnioItinerario(); // al abrir un curso para editar, avisa si no coincide con sus fechas
         }
 
         function completarFechasFaltantes() {
@@ -693,7 +750,7 @@ $('#btnAltaCurso').on('click', function() {
             $('#drupalDiaDictado').val(dias[primeraFecha.getDay()]);
             
             // Recalcular itinerario
-            $('#itinerario').val(proximoItinerario(primeraFecha));
+            sugerirItinerario(primeraFecha);
             
             // Completar las siguientes fechas automáticamente
             completarFechasFaltantes();
@@ -718,7 +775,7 @@ $('#btnAltaCurso').on('click', function() {
             $('#cantidadHoras').val(horas);
             $('#drupalPuntaje').val(calcularPuntaje(dispositivo, encuentros));
             // Recalcular itinerario
-            $('#itinerario').val(proximoItinerario(parseDateOnly(base)));
+            sugerirItinerario(parseDateOnly(base));
         }
 
         $('#cantidadHoras').on('change input', function () {
@@ -759,11 +816,6 @@ $('#btnAltaCurso').on('click', function() {
         });
 
         renderFechasEncuentros(['']);
-
-        $('#anio').on('change input', function () {
-            const primeraFecha = parseDateOnly(getFechasEncuentro()[0]);
-            $('#itinerario').val(proximoItinerario(primeraFecha));
-        });
 
         // ─── Widget formadores ────────────────────────────────────────────────────
         const MAX_FORMADORES = 3;
@@ -1061,6 +1113,9 @@ $('#btnAltaCurso').on('click', function() {
             // Limpiar campos visibles
             $('#anio').val(new Date().getFullYear());
             $('#itinerario').val('1');
+            window.itinerarioElegidoAMano = false;
+            window.anioElegidoAMano = false;
+            $('#avisoAnioItinerario').addClass('d-none');
             $('#horaEncuentro').val('18:00');
             $('#idformato').val('2');
             $('#cupo').val('30');
@@ -1272,7 +1327,10 @@ $('#btnAltaCurso').on('click', function() {
                     $('#dispositivo').val(curso.dispositivo || '');
                     $('#dispositivoSeleccionado').val(curso.dispositivo || '');
                     $('#anio').val(curso.anio || new Date().getFullYear());
-                    $('#itinerario').val(curso.itinerario || 1);
+                    $('#itinerario').val(curso.itinerario ?? 1); // ?? y no ||: el 0 es un itinerario válido
+                    // Al editar se respetan el año y el itinerario guardados; si no coinciden con la fecha, se avisa.
+                    window.itinerarioElegidoAMano = true;
+                    window.anioElegidoAMano = true;
                     $('#idformato').val(curso.idformato || '');
                     
                     // Extraer hora del primer encuentro si existe

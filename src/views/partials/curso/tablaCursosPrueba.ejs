@@ -133,7 +133,7 @@
                         const nombreFantasia = (c.tituloFormulario || '').trim();
                         const mostrarFantasia = nombreFantasia && nombreFantasia.toLowerCase() !== nombreOficial.toLowerCase();
                         const estado = ESTADOS[c.estado] || { etiqueta: c.estado || '-', clase: 'bg-light text-dark', orden: 99 };
-                        const iti = `${c.anio || ''} · I${c.itinerario || 0}`;
+                        const iti = `${c.anio || ''} · I${c.itinerario ?? '-'}`;
                         const inicio = c.encuentros && c.encuentros.length > 0 && c.encuentros[0].fecha ? new Date(c.encuentros[0].fecha) : null;
                         const areaCorta = c.cargoId?.areaId?.nombreCorto || 'Área General';
                         const invitados = (c.cargosInvitados || []).map(ci => (ci && ci.areaId && ci.areaId.nombre) ? ci.areaId.nombre : (ci && ci.clave) ? ci.clave : (typeof ci === 'string' ? ci : (ci?._id || ''))).filter(Boolean);
