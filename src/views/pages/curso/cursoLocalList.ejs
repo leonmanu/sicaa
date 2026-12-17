@@ -1097,7 +1097,10 @@ $('#btnAltaCurso').on('click', function() {
         }
 
         $('#btnReintentar').click(cargarCursosBase);
-        $('#buscarCursoBase, #filtroDispositivo, #filtroArea, #filtroAnio').on('input change', filtrarYRenderizar);
+        // El texto filtra solo con 'input'. Con 'change' la lista se redibujaba al perder el foco,
+        // justo cuando se tocaba un curso, y ese primer clic se perdía (había que tocar dos veces).
+        $('#buscarCursoBase').on('input', filtrarYRenderizar);
+        $('#filtroDispositivo, #filtroArea, #filtroAnio').on('change', filtrarYRenderizar);
 
         // ─── Reset del formulario para crear nuevo curso ────────────────────────────
         function resetearFormularioAltaCurso() {
