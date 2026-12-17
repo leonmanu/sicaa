@@ -138,7 +138,7 @@
         const dia = $('orgDia').value;
         const q = $('orgBuscar').value.trim().toLowerCase();
         const cursos = cursosBase().filter(c => (!dia || c.fechas.some(f => f.dia === dia))
-            && (!q || [c.nombre, c.formador, c.area, c.areaNombre, c.dispositivo].join(' ').toLowerCase().includes(q)));
+            && (!q || [c.nombre, c.formador, c.area, c.areaNombre, c.dispositivo, c.dispositivoSigla].join(' ').toLowerCase().includes(q)));
 
         $('orgCantidad').textContent = plural(cursos.length, 'curso', 'cursos');
 
@@ -156,7 +156,7 @@
                         ${c.propio ? '<span class="badge bg-primary">Tuyo</span>' : ''}
                         ${c.pendiente ? '<span class="badge border border-warning text-warning">Sin publicar</span>' : ''}
                         <span class="ms-1 fw-semibold">${esc(c.nombre)}</span>
-                        <div class="small text-muted">${esc(c.formador || 'Sin formador')}${c.dispositivo ? ` · ${esc(c.dispositivo)}` : ''}</div>
+                        <div class="small text-muted">${esc(c.formador || 'Sin formador')}${c.dispositivo ? ` · <span title="${esc(c.dispositivo)}">${esc(c.dispositivoSigla)}</span>` : ''}</div>
                     </td>
                     ${Array.from({ length: columnas }, (_, i) => {
                         const f = c.fechas[i];

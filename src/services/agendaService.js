@@ -14,6 +14,16 @@ const DIA_MS = 24 * 3600 * 1000;
 
 const FORMATOS = { '1': 'Sin definir', '2': 'Presencial', '3': 'Virtual', '5': 'Combinado' };
 
+// Abreviaturas de dispositivo para las vistas compactas (el nombre completo va en el title).
+const SIGLAS_DISPOSITIVO = {
+    'Taller en Servicio': 'TS',
+    'Taller Fuera de Servicio': 'TFS',
+    'Seminario': 'SEM',
+    'Extensión CIIE': 'EXT',
+    'MADP + Ateneo': 'MADP'
+};
+const siglaDispositivo = (d) => SIGLAS_DISPOSITIVO[d] || d || '';
+
 const hoyArg = () => fechaHoraArg(new Date()).slice(0, 10);
 
 const esDiaValido = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !isNaN(new Date(`${s}T12:00:00Z`));
@@ -33,6 +43,22 @@ const horaDe = (fecha) => {
     const d = new Date(fecha);
     const soloDia = d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0;
     return soloDia ? '' : fechaHoraArg(d).slice(11, 16);
+};
+
+// Hora más repetida entre los encuentros de cada curso. En el alta todos los encuentros comparten
+// la hora, así que sirve para completar los que quedaron guardados sin hora (solo la fecha).
+const horaComunPorCurso = (encuentros) => {
+    const conteo = new Map();
+    for (const e of encuentros) {
+        const h = horaDe(e.fecha);
+        if (!h) continue;
+        const id = String(e.cursoId);
+        if (!conteo.has(id)) conteo.set(id, new Map());
+        conteo.get(id).set(h, (conteo.get(id).get(h) || 0) + 1);
+    }
+    const resultado = new Map();
+    conteo.forEach((horas, id) => resultado.set(id, [...horas.entries()].sort((a, b) => b[1] - a[1])[0][0]));
+    return resultado;
 };
 
 const etiquetaDia = (dia, hoy) => {
@@ -76,6 +102,7 @@ async function getAgenda(ciieId, diaPedido) {
         conteo.forEach(c => totales.set(String(c._id), c.n));
     }
 
+    const horaComun = horaComunPorCurso(encuentros);
     const porDia = new Map();
     for (const e of encuentros) {
         const curso = cursosPorId.get(String(e.cursoId));
@@ -87,12 +114,13 @@ async function getAgenda(ciieId, diaPedido) {
             idOfertaOficial: curso.idOfertaOficial || '',
             nombre: curso.tituloFormulario || curso.nombrePropuesta || 'Sin nombre',
             dispositivo: curso.dispositivo || '',
+            dispositivoSigla: siglaDispositivo(curso.dispositivo),
             area: curso.cargoId?.areaId?.nombreCorto || '',
             areaNombre: curso.cargoId?.areaId?.nombre || '',
             formador: curso.formadorAbc || '',
             numero: e.numero,
             total: totales.get(String(curso._id)) || curso.cantidadEncuentros || null,
-            hora: horaDe(e.fecha),
+            hora: horaDe(e.fecha) || horaComun.get(String(curso._id)) || '',
             modalidad: modalidadDe(curso, e),
             lugar: curso.ubicacion || curso.publicacionDrupal?.sede || ''
         });
@@ -137,6 +165,7 @@ async function getOrganizacion(ciieId, { cargoIdPropio } = {}) {
         { $group: { _id: '$cursoId', n: { $sum: 1 } } }
     ])).map(t => [String(t._id), t.n]));
 
+    const horaComun = horaComunPorCurso(encuentros);
     const porCurso = new Map();
     const cargaPorDia = {};
     for (const e of encuentros) {
@@ -144,7 +173,7 @@ async function getOrganizacion(ciieId, { cargoIdPropio } = {}) {
         cargaPorDia[dia] = (cargaPorDia[dia] || 0) + 1;
         const id = String(e.cursoId);
         if (!porCurso.has(id)) porCurso.set(id, []);
-        porCurso.get(id).push({ dia, pasado: dia < hoy, hora: horaDe(e.fecha), numero: e.numero, virtual: e.modalidad === 'Virtual' });
+        porCurso.get(id).push({ dia, pasado: dia < hoy, hora: horaDe(e.fecha) || horaComun.get(id) || '', numero: e.numero, virtual: e.modalidad === 'Virtual' });
     }
 
     const lista = cursos
@@ -158,6 +187,7 @@ async function getOrganizacion(ciieId, { cargoIdPropio } = {}) {
                 areaNombre: c.cargoId?.areaId?.nombre || '',
                 formador: c.formadorAbc || '',
                 dispositivo: c.dispositivo || '',
+                dispositivoSigla: siglaDispositivo(c.dispositivo),
                 modalidad: modalidadDe(c, {}),
                 pendiente: c.estado === 'pendiente',
                 propio: !!cargoIdPropio && String(c.cargoId?._id || c.cargoId) === String(cargoIdPropio),
@@ -184,4 +214,4 @@ async function getOrganizacion(ciieId, { cargoIdPropio } = {}) {
     return { hoy, cursos: lista, cargaPorDia, itinerarios };
 }
 
-module.exports = { getAgenda, getOrganizacion, modalidadDe, horaDe };
+module.exports = { getAgenda, getOrganizacion, modalidadDe, horaDe, siglaDispositivo };

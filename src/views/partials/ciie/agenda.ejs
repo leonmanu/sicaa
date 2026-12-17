@@ -78,7 +78,7 @@ const nombreModalidad = (mod, n) => (n === 1 ? mod.toLowerCase() : (plural[mod] 
                                 </div>
                                 <div class="small text-muted">
                                     <%= e.formador || 'Sin formador' %>
-                                    <% if (e.dispositivo) { %>· <%= e.dispositivo %><% } %>
+                                    <% if (e.dispositivo) { %>· <span title="<%= e.dispositivo %>"><%= e.dispositivoSigla %></span><% } %>
                                     <% if (e.lugar && e.modalidad !== 'Virtual') { %>· <i class="bi bi-geo-alt"></i> <%= e.lugar %><% } %>
                                 </div>
                             </div>
