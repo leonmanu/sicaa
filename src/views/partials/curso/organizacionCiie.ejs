@@ -1,0 +1,199 @@
+<%
+// Modal "Otras áreas": una fila por curso con sus encuentros uno al lado del otro,
+// para que los formadores coordinen fechas y no sobrecarguen un mismo día. Sin ubicación.
+// Arranca en el último itinerario. Necesita: ciieId (y opcionalmente cargoId, para marcar los propios).
+%>
+<style>
+    #modalOrganizacion .org-tabla td, #modalOrganizacion .org-tabla th { vertical-align: middle; }
+    #modalOrganizacion .org-curso { min-width: 18rem; }
+    #modalOrganizacion .org-enc { min-width: 6.2rem; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    #modalOrganizacion .org-enc .org-fecha { display: inline-block; padding: .15rem .4rem; border-radius: .35rem; line-height: 1.15; }
+    #modalOrganizacion .org-fecha.elegido { outline: 2px solid var(--bs-info); }
+    #modalOrganizacion .org-fecha.pasado { opacity: .45; }
+    #modalOrganizacion .carga-media { color: #ffda6a; background: rgba(255, 193, 7, .12); }
+    #modalOrganizacion .carga-alta { color: #ea868f; background: rgba(220, 53, 69, .15); }
+    #modalOrganizacion .org-propia > td { background: rgba(13, 110, 253, .18); }
+</style>
+
+<div class="modal fade" id="modalOrganizacion" tabindex="-1" aria-labelledby="tituloOrganizacion" aria-hidden="true"
+     data-ciie-id="<%= ciieId %>" data-cargo-id="<%= locals.cargoId || '' %>">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-md-down">
+        <div class="modal-content bg-dark border-secondary">
+            <div class="modal-header border-secondary">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="tituloOrganizacion"><i class="bi bi-people me-2 text-info"></i>Otras áreas</h5>
+                    <small class="text-muted">Los cursos del itinerario con sus encuentros. Sirve para coordinar fechas con tus colegas y no cargar demasiado un mismo día.</small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div id="orgCargando" class="text-center text-muted py-5">
+                    <div class="spinner-border spinner-border-sm me-2"></div>Cargando…
+                </div>
+                <div id="orgError" class="alert alert-danger d-none"></div>
+
+                <div id="orgContenido" class="d-none">
+                    <div class="row g-2 align-items-center mb-2">
+                        <div class="col-6 col-md-3">
+                            <select id="orgItinerario" class="form-select form-select-sm bg-dark border-secondary text-white" aria-label="Itinerario"></select>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <select id="orgDia" class="form-select form-select-sm bg-dark border-secondary text-white" aria-label="Día"></select>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <input type="search" id="orgBuscar" class="form-control form-control-sm bg-dark border-secondary text-white"
+                                   placeholder="Buscar curso, formador o área…" aria-label="Buscar">
+                        </div>
+                        <div class="col-12 col-md-2 text-md-end">
+                            <small id="orgCantidad" class="text-muted"></small>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-3 small text-muted mb-2">
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" id="orgPasados">
+                            <label class="form-check-label" for="orgPasados">Mostrar cursos ya terminados</label>
+                        </div>
+                        <span>
+                            Encuentros ese día:
+                            <span class="text-nowrap">hasta 3</span> ·
+                            <span class="carga-media px-1 rounded text-nowrap">4 o 5</span> ·
+                            <span class="carga-alta px-1 rounded text-nowrap">6 o más</span>
+                        </span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-dark table-sm table-hover mb-0 org-tabla">
+                            <thead class="small text-uppercase text-muted" id="orgCabecera"></thead>
+                            <tbody id="orgTabla"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const modal = document.getElementById('modalOrganizacion');
+    if (!modal) return;
+
+    let datos = null;
+    const $ = (id) => document.getElementById(id);
+
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const colorModalidad = { 'Presencial': 'bg-success', 'Virtual': 'bg-info text-dark', 'Combinado': 'bg-warning text-dark', 'Sin dato': 'bg-secondary' };
+    const claseCarga = (n) => (n >= 6 ? 'carga-alta' : n >= 4 ? 'carga-media' : '');
+    const fmtDia = (dia) => {
+        const t = new Intl.DateTimeFormat('es-AR', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: '2-digit' })
+            .format(new Date(`${dia}T12:00:00Z`)).replace(/(\d{2})-(\d{2})/, '$1/$2').replace('.', '');
+        return t.charAt(0).toUpperCase() + t.slice(1);
+    };
+    const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+    const claveItinerario = (c) => `${c.anio ?? ''}-${c.itinerario ?? ''}`;
+    const nombreItinerario = (i) => i.itinerario === null || i.itinerario === undefined
+        ? `${i.anio ?? ''} · Sin itinerario`
+        : `${i.anio ?? ''} · Itinerario ${i.itinerario}${i.itinerario === 0 ? ' (pre)' : ''}`;
+
+    function renderItinerarios() {
+        const sel = $('orgItinerario');
+        const anterior = sel.value;
+        sel.innerHTML = datos.itinerarios.map(i => `<option value="${esc(i.clave)}">${esc(nombreItinerario(i))}</option>`).join('')
+            + '<option value="">Todos los itinerarios</option>';
+        // De entrada, el último itinerario (el primero de la lista); al recargar, se respeta el elegido.
+        const existe = [...sel.options].some(o => o.value === anterior);
+        sel.value = existe && sel.dataset.inicializado ? anterior : (datos.itinerarios[0]?.clave ?? '');
+        sel.dataset.inicializado = '1';
+    }
+
+    // Cursos del itinerario elegido; sin "terminados", se ocultan los que ya tuvieron todos sus encuentros.
+    function cursosBase() {
+        const it = $('orgItinerario').value;
+        const terminados = $('orgPasados').checked;
+        return datos.cursos.filter(c => (!it || claveItinerario(c) === it) && (terminados || c.fechas.some(f => !f.pasado)));
+    }
+
+    function renderDias() {
+        const sel = $('orgDia');
+        const anterior = sel.value;
+        const terminados = $('orgPasados').checked;
+        const dias = [...new Set(cursosBase().flatMap(c => c.fechas).filter(f => terminados || !f.pasado).map(f => f.dia))].sort();
+        sel.innerHTML = `<option value="">Todos los días</option>`
+            + dias.map(d => {
+                const n = datos.cargaPorDia[d] || 0;
+                const marca = n >= 6 ? ' ●●' : n >= 4 ? ' ●' : '';
+                return `<option value="${d}">${esc(fmtDia(d))} · ${plural(n, 'encuentro', 'encuentros')}${marca}</option>`;
+            }).join('');
+        if (dias.includes(anterior)) sel.value = anterior;
+    }
+
+    function celdaFecha(f, total, diaElegido) {
+        const n = datos.cargaPorDia[f.dia] || 0;
+        const clases = ['org-fecha', claseCarga(n), f.pasado ? 'pasado' : '', f.dia === diaElegido ? 'elegido' : ''].join(' ');
+        return `<span class="${clases}" title="Encuentro ${f.numero} de ${total} · ese día hay ${plural(n, 'encuentro', 'encuentros')}${f.virtual ? ' · virtual' : ''}">
+                    ${esc(fmtDia(f.dia))}<br><small>${esc(f.hora || '—')}${f.virtual ? ' · V' : ''}</small>
+                </span>`;
+    }
+
+    function renderTabla() {
+        const dia = $('orgDia').value;
+        const q = $('orgBuscar').value.trim().toLowerCase();
+        const cursos = cursosBase().filter(c => (!dia || c.fechas.some(f => f.dia === dia))
+            && (!q || [c.nombre, c.formador, c.area, c.areaNombre, c.dispositivo].join(' ').toLowerCase().includes(q)));
+
+        $('orgCantidad').textContent = plural(cursos.length, 'curso', 'cursos');
+
+        const columnas = Math.max(1, ...cursos.map(c => c.fechas.length));
+        $('orgCabecera').innerHTML = `<tr><th class="org-curso">Curso</th>${
+            Array.from({ length: columnas }, (_, i) => `<th class="org-enc">Enc. ${i + 1}</th>`).join('')}</tr>`;
+
+        $('orgTabla').innerHTML = cursos.length === 0
+            ? `<tr><td colspan="${columnas + 1}" class="text-muted small text-center py-4">No hay cursos que coincidan.</td></tr>`
+            : cursos.map(c => `
+                <tr class="${c.propio ? 'org-propia' : ''}">
+                    <td class="org-curso">
+                        ${c.area ? `<span class="badge text-bg-secondary" title="${esc(c.areaNombre)}">${esc(c.area)}</span>` : ''}
+                        <span class="badge ${colorModalidad[c.modalidad] || 'bg-secondary'}" title="${esc(c.modalidad)}">${esc(c.modalidad.charAt(0))}</span>
+                        ${c.propio ? '<span class="badge bg-primary">Tuyo</span>' : ''}
+                        ${c.pendiente ? '<span class="badge border border-warning text-warning">Sin publicar</span>' : ''}
+                        <span class="ms-1 fw-semibold">${esc(c.nombre)}</span>
+                        <div class="small text-muted">${esc(c.formador || 'Sin formador')}${c.dispositivo ? ` · ${esc(c.dispositivo)}` : ''}</div>
+                    </td>
+                    ${Array.from({ length: columnas }, (_, i) => {
+                        const f = c.fechas[i];
+                        return `<td class="org-enc small">${f ? celdaFecha(f, c.total, dia) : ''}</td>`;
+                    }).join('')}
+                </tr>`).join('');
+    }
+
+    function refrescar() { renderDias(); renderTabla(); }
+
+    async function cargar() {
+        const url = `/curso/organizacion/${encodeURIComponent(modal.dataset.ciieId)}?cargo=${encodeURIComponent(modal.dataset.cargoId || '')}`;
+        try {
+            const r = await fetch(url, { headers: { Accept: 'application/json' } });
+            const json = await r.json();
+            if (!json.success) throw new Error(json.error || 'No se pudo cargar.');
+            datos = json;
+            renderItinerarios();
+            refrescar();
+            $('orgContenido').classList.remove('d-none');
+        } catch (e) {
+            $('orgError').textContent = e.message || 'No se pudo cargar la organización del CIIE.';
+            $('orgError').classList.remove('d-none');
+        } finally {
+            $('orgCargando').classList.add('d-none');
+        }
+    }
+
+    // Se carga cada vez que se abre, para ver lo último que cargaron los demás.
+    modal.addEventListener('show.bs.modal', () => {
+        $('orgCargando').classList.remove('d-none');
+        $('orgError').classList.add('d-none');
+        cargar();
+    });
+    $('orgItinerario').addEventListener('change', () => datos && refrescar());
+    $('orgPasados').addEventListener('change', () => datos && refrescar());
+    $('orgDia').addEventListener('change', () => datos && renderTabla());
+    $('orgBuscar').addEventListener('input', () => datos && renderTabla());
+})();
+</script>

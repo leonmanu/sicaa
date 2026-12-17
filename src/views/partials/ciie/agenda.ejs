@@ -1,0 +1,101 @@
+<%
+// Agenda del panel: día elegido (destacado) + día anterior y siguiente con actividad.
+// Recibe `agenda` de agendaService.getAgenda().
+const colorModalidad = { 'Presencial': 'bg-success', 'Virtual': 'bg-info text-dark', 'Combinado': 'bg-warning text-dark', 'Sin dato': 'bg-secondary' };
+const tituloDia = (d) => d.relativo ? `${d.relativo} · ${d.fecha}` : d.fecha;
+const plural = { 'Presencial': 'presenciales', 'Virtual': 'virtuales', 'Combinado': 'combinados', 'Sin dato': 'sin dato' };
+const nombreModalidad = (mod, n) => (n === 1 ? mod.toLowerCase() : (plural[mod] || mod.toLowerCase()));
+%>
+<% if (agenda) { const a = agenda.actual; %>
+<style>
+    .agenda-vecino { opacity: .75; }
+    .agenda-vecino:hover { opacity: 1; }
+    .agenda-chip { max-width: 100%; }
+    .agenda-chip .text-truncate { max-width: 16rem; }
+    .agenda-dia { background: rgba(13, 202, 240, .06); }
+    .agenda-fila + .agenda-fila { border-top: 1px solid var(--bs-border-color); }
+    .agenda-hora { width: 3.8rem; }
+    .agenda-modalidad { width: 1.9rem; }
+    .agenda-enc { width: 3.2rem; }
+    .agenda-filas .min-w-0 { min-width: 0; }
+</style>
+<section class="card bg-dark border-secondary shadow-lg mb-5" aria-labelledby="tituloAgenda">
+    <div class="card-header border-secondary d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <h5 id="tituloAgenda" class="mb-0"><i class="bi bi-calendar-week me-2 text-info"></i>Agenda de capacitaciones</h5>
+        <div class="d-flex align-items-center gap-1">
+            <a class="btn btn-sm btn-outline-secondary <%= agenda.anterior ? '' : 'disabled' %>"
+               href="<%= agenda.anterior ? `?dia=${agenda.anterior.dia}` : '#' %>" title="Día anterior con encuentros" aria-label="Día anterior con encuentros">
+                <i class="bi bi-chevron-left"></i>
+            </a>
+            <a class="btn btn-sm <%= agenda.esHoy ? 'btn-info' : 'btn-outline-info' %>" href="?">Hoy</a>
+            <a class="btn btn-sm btn-outline-secondary <%= agenda.siguiente ? '' : 'disabled' %>"
+               href="<%= agenda.siguiente ? `?dia=${agenda.siguiente.dia}` : '#' %>" title="Día siguiente con encuentros" aria-label="Día siguiente con encuentros">
+                <i class="bi bi-chevron-right"></i>
+            </a>
+            <form method="get" class="ms-1">
+                <input type="date" name="dia" value="<%= a.dia %>" class="form-control form-control-sm bg-dark border-secondary text-white"
+                       aria-label="Ir a una fecha" onchange="this.form.submit()">
+            </form>
+        </div>
+    </div>
+
+    <div class="card-body py-2">
+        <% const vecino = { colorModalidad, tituloDia }; %>
+        <!-- Arriba: día anterior con actividad (compacto) -->
+        <%- include('agendaDiaCompacto', { ...vecino, d: agenda.anterior, etiqueta: 'Anterior', icono: 'bi-arrow-up-short' }) %>
+
+        <!-- Centro: día elegido, destacado -->
+        <div class="agenda-dia rounded-3 border border-info p-3 my-2">
+            <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-3">
+                <h5 class="mb-0 text-capitalize fw-bold"><%= tituloDia(a) %></h5>
+                <% if (a.encuentros.length) { %>
+                    <small class="text-muted">
+                        <%= a.encuentros.length %> <%= a.encuentros.length === 1 ? 'encuentro' : 'encuentros' %>
+                        <% Object.entries(agenda.resumen).forEach(([mod, n]) => { %> · <%= n %> <%= nombreModalidad(mod, n) %><% }) %>
+                    </small>
+                <% } %>
+            </div>
+            <% if (a.encuentros.length === 0) { %>
+                <div class="text-muted small text-center py-2">
+                    No hay encuentros este día.
+                    <% if (agenda.siguiente) { %>
+                        El próximo es el <a href="?dia=<%= agenda.siguiente.dia %>" class="link-info"><%= agenda.siguiente.fecha %></a>.
+                    <% } %>
+                </div>
+            <% } else { %>
+                <div class="agenda-filas">
+                    <% a.encuentros.forEach(e => { %>
+                        <div class="agenda-fila d-flex flex-wrap flex-md-nowrap align-items-md-center gap-2 gap-md-3 py-2">
+                            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                <span class="badge bg-body-secondary text-body fs-6 fw-semibold agenda-hora"><%= e.hora || '—' %></span>
+                                <span class="badge <%= colorModalidad[e.modalidad] || 'bg-secondary' %> agenda-modalidad" title="<%= e.modalidad %>"><%= e.modalidad.charAt(0) %></span>
+                                <span class="badge bg-info-subtle text-info-emphasis border border-info fs-6 fw-semibold agenda-enc"
+                                      title="Encuentro <%= e.numero %><%= e.total ? ` de ${e.total}` : '' %>"><%= e.numero %><%= e.total ? `/${e.total}` : '' %></span>
+                            </div>
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="fw-semibold lh-sm">
+                                    <% if (e.area) { %><span class="badge text-bg-secondary align-text-top me-1" title="<%= e.areaNombre %>"><%= e.area %></span><% } %><%= e.nombre %>
+                                </div>
+                                <div class="small text-muted">
+                                    <%= e.formador || 'Sin formador' %>
+                                    <% if (e.dispositivo) { %>· <%= e.dispositivo %><% } %>
+                                    <% if (e.lugar && e.modalidad !== 'Virtual') { %>· <i class="bi bi-geo-alt"></i> <%= e.lugar %><% } %>
+                                </div>
+                            </div>
+                            <% if (e.idOfertaOficial) { %>
+                                <div class="d-flex gap-1 flex-shrink-0">
+                                    <a href="/inscripto/curso/<%= e.idOfertaOficial %>/asistencia" class="btn btn-sm btn-outline-light py-0">Asistencia</a>
+                                    <a href="/ciie/inscriptos/curso/<%= e.idOfertaOficial %>" class="btn btn-sm btn-outline-light py-0">Inscriptos</a>
+                                </div>
+                            <% } %>
+                        </div>
+                    <% }) %>
+                </div>
+            <% } %>
+        </div>
+
+        <!-- Abajo: día siguiente con actividad (compacto) -->
+        <%- include('agendaDiaCompacto', { ...vecino, d: agenda.siguiente, etiqueta: 'Siguiente', icono: 'bi-arrow-down-short' }) %>
+    </div>
+</section>
+<% } %>

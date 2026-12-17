@@ -1,0 +1,26 @@
+<%
+// Franja compacta y atenuada de un día vecino (anterior o siguiente) de la agenda.
+// Recibe: d (día de la agenda o null), etiqueta ('Anterior' | 'Siguiente'), icono, colorModalidad, tituloDia.
+%>
+<div class="agenda-vecino py-2">
+    <% if (d) { %>
+        <a href="?dia=<%= d.dia %>" class="d-inline-flex align-items-center gap-1 small text-secondary text-decoration-none mb-1">
+            <i class="bi <%= icono %>"></i>
+            <span><%= etiqueta %>:</span>
+            <span class="text-capitalize fw-semibold"><%= tituloDia(d) %></span>
+            <span>· <%= d.encuentros.length %> <%= d.encuentros.length === 1 ? 'encuentro' : 'encuentros' %></span>
+        </a>
+        <div class="d-flex flex-wrap gap-1">
+            <% d.encuentros.forEach(e => { %>
+                <span class="agenda-chip d-inline-flex align-items-center gap-1 border border-secondary rounded-pill px-2 py-1 small text-secondary"
+                      title="<%= e.hora || 'Sin hora' %> · <%= e.nombre %> · <%= e.modalidad %>">
+                    <span class="text-body-secondary"><%= e.hora || '—' %></span>
+                    <span class="text-truncate"><%= e.nombre %></span>
+                    <span class="badge <%= colorModalidad[e.modalidad] || 'bg-secondary' %>"><%= e.modalidad.charAt(0) %></span>
+                </span>
+            <% }) %>
+        </div>
+    <% } else { %>
+        <span class="small text-muted"><i class="bi <%= icono %> me-1"></i><%= etiqueta === 'Anterior' ? 'No hay encuentros anteriores cercanos.' : 'No hay encuentros próximos cargados.' %></span>
+    <% } %>
+</div>

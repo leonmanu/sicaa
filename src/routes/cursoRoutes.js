@@ -22,7 +22,8 @@ const {
     postRechazarCambiosPendientes,
     getMisCursos,
     getPorCiiePublico,
-    getEstadisticasCursos
+    getEstadisticasCursos,
+    getOrganizacionCiie
 } = require('../controllers/cursoLocalController');
 
 router
@@ -30,6 +31,7 @@ router
     .get('/lista', cursoExternoController.getCursos)
     .get('/mi-cursos', asegurarRegistro, getMisCursos)
     .get('/estadisticas', asegurarRegistro, getEstadisticasCursos)
+    .get('/organizacion/:ciieId', asegurarRegistro, getOrganizacionCiie)
     .get('/ciie', asegurarRegistro, getPorCiie)
     .get('/publico/:ciieClave', getPorCiiePublico)
     .get('/drupal', asegurarRegistro, getPorCiieDrupal)

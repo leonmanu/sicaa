@@ -6,6 +6,8 @@ const inscriptoLocalService = require('../services/inscriptoLocalService');
 const acreditacionSeminariosService = require('../services/acreditacionSeminariosService');
 const publicacionService = require('../services/publicacionService');
 const visitaService = require('../services/visitaService');
+const agendaService = require('../services/agendaService');
+const mongoose = require('mongoose');
 
 const vincularCurso = async (req, res) => {
     try {
@@ -1201,7 +1203,25 @@ const getEstadisticasCursos = async (req, res) => {
     }
 };
 
+// Organización del CIIE (JSON): cursos con encuentros de hoy en adelante y sus fechas, para que
+// los formadores vean cómo se organizaron los demás. ?cargo=<id> marca los cursos propios.
+const getOrganizacionCiie = async (req, res) => {
+    try {
+        const { ciieId } = req.params;
+        if (!mongoose.isValidObjectId(ciieId)) {
+            return res.status(400).json({ success: false, error: 'CIIE inválido.' });
+        }
+        const cargoIdPropio = mongoose.isValidObjectId(req.query.cargo) ? req.query.cargo : null;
+        const organizacion = await agendaService.getOrganizacion(ciieId, { cargoIdPropio });
+        return res.json({ success: true, ...organizacion });
+    } catch (error) {
+        console.error('Error en getOrganizacionCiie:', error.message);
+        return res.status(500).json({ success: false, error: 'No se pudo cargar la organización del CIIE.' });
+    }
+};
+
 module.exports = {
+    getOrganizacionCiie,
     vincularCurso,
     getCursosLocales,
     getCursosPorCiieId,

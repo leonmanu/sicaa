@@ -1,6 +1,7 @@
 const usuarioService = require('../services/usuarioService');
 const agenteService = require('../services/agenteService');
 const visitaService = require('../services/visitaService');
+const agendaService = require('../services/agendaService');
 
 const getDashboard = async (req, res) => {
     try {
@@ -14,10 +15,17 @@ const getDashboard = async (req, res) => {
             return null;
         });
 
+        // Agenda de encuentros (día elegido con ?dia=AAAA-MM-DD, o hoy). Si falla, el panel se muestra igual.
+        const agenda = await agendaService.getAgenda(ciieId, req.query.dia).catch(e => {
+            console.error('No se pudo armar la agenda:', e.message);
+            return null;
+        });
+
         // Renderizamos el dashboard del CIIE
         res.render('pages/ciie/dashboardCiie', {
             personasPendientes, // Array real de solicitudes
             visitas,
+            agenda,
             user: req.user
         });
     } catch (error) {
