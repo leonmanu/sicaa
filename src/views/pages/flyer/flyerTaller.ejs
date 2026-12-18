@@ -14,15 +14,15 @@
     <style>
         /* ─── Paleta oficial ─────────────────────────────── */
         :root {
-            --teal:       #00ADC5;
+            --teal:       #04A9C7;
             --teal-dk:    #1FA8A8;
-            --orange:     #F47920;
-            --orange-lt:  #ffab40ff;
-            --sky:        #B8DFF0;
+            --orange:     #F37F2B;
+            --orange-lt:  #FCAA45;
+            --sky:        #8BD4F7;
             --sky-dk:     #7BBDD6;
-            --cream:      #F0EBE3;
+            --cream:      #FDEEE6;
             --white:      #FFFFFF;
-            --text-dark:  #1A4A5A;
+            --text-dark:  #0B3F57;   /* azul oscuro: sobre el celeste el blanco no se lee */
         }
 
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -63,16 +63,16 @@
             background-color: var(--cream);
             /* patrón de líneas suaves que simula un mapa topográfico */
             background-image:
-                radial-gradient(ellipse 120% 80% at 70% 60%, rgba(200,185,168,0.35) 0%, transparent 70%),
+                radial-gradient(ellipse 120% 80% at 70% 60%, rgba(245,200,175,0.30) 0%, transparent 70%),
                 repeating-linear-gradient(
                     -30deg,
                     transparent 0px, transparent 18px,
-                    rgba(180,165,145,0.09) 18px, rgba(180,165,145,0.09) 19px
+                    rgba(230,170,140,0.08) 18px, rgba(230,170,140,0.08) 19px
                 ),
                 repeating-linear-gradient(
                     60deg,
                     transparent 0px, transparent 28px,
-                    rgba(160,145,125,0.06) 28px, rgba(160,145,125,0.06) 29px
+                    rgba(220,160,130,0.05) 28px, rgba(220,160,130,0.05) 29px
                 );
             z-index: 0;
         }
@@ -83,7 +83,7 @@
             top: -20px;
             right: -25px;
             background: var(--sky);
-            color: var(--text-dark);
+            color: var(--text-dark);   /* mismo azul oscuro que el cuadro del formador */
             border-radius: 10px;
             padding: 7px 18px;
             font-size: 12px;
@@ -295,6 +295,13 @@
             width: 230px;
         }
         .info-box strong { font-weight: 900; }
+        /* Formador/a: rótulo arriba y nombre abajo, sin aire de más */
+        /* Más específico que .destinatarios-strip (definido más abajo con margin-top: 12px) */
+        .info-box .formador-strip { margin-top: 0; line-height: 1.2; }
+        .info-box { padding-top: 6px; padding-bottom: 8px; }
+        .formador-rotulo { font-weight: 700; }
+        .formador-nombre { font-weight: 800; font-size: 13px; white-space: nowrap; overflow: hidden; }
+        .formador-nombre.puede-saltar { white-space: normal; }
 
         /* ─── Detalle/Observación (arriba del panel de fecha) ─ */
         .panel-detalle {
@@ -316,10 +323,31 @@
 
         .panel-detalle .detalle-texto { white-space: pre-line; }
 
+        /* ─── Invitados/as (u otra info): tarjeta celeste debajo del panel naranja, sin rótulo ─
+           Hace juego con el detalle (arriba). top y max-height los calcula el JS:
+           entre el panel naranja y el logo de la Provincia, sin taparlo. */
+        .panel-invitados {
+            position: absolute;
+            top: 452px;
+            right: 35px;
+            width: 206px;
+            background: var(--sky);
+            color: var(--text-dark);
+            border-radius: 12px;
+            padding: 6px 12px 7px 12px;
+            font-size: 11px;
+            z-index: 3;
+            overflow: hidden;
+        }
+        .invitado { line-height: 1.2; }
+        .invitado + .invitado { margin-top: 4px; }
+        /* Todos los renglones iguales, sin negrita (mismo peso que el detalle de arriba) */
+        .invitado-nombre, .invitado-titulo { font-weight: 600; }
+
         /* ─── Panel naranja fecha ────────────────────────── */
         .panel-orange {
             position: absolute;
-            bottom: 200px;
+            bottom: 235px;
             right: 35px;
             width: 206px;
             background: var(--orange);
@@ -338,6 +366,15 @@
             font-weight: 900;
             line-height: 1.1;
             text-transform: uppercase;
+        }
+
+        /* Fechas con día distinto: una por renglón, más chicas y con viñeta */
+        .fechas-lista { font-size: 17px; }
+        .fechas-lista .fecha-item { position: relative; padding-left: 14px; }
+        .fechas-lista .fecha-item::before {
+            content: ''; position: absolute; left: 0; top: 50%;
+            width: 7px; height: 7px; margin-top: -4px;
+            background: white; border-radius: 50%;
         }
 
         .hora-badge {
@@ -372,7 +409,7 @@
         .destinatarios-strip {
             font-size: 12px;
             font-weight: 700;
-            color: black;
+            color: var(--text-dark);
             margin-top: 12px;
         }
 
@@ -502,25 +539,20 @@
                         %></div> -->
 
                         <div class="info-box">
-                        <div class="destinatarios-strip" id="ed-formador" contenteditable="true">
-                            <% 
-                                // Separamos por punto y coma
-                                let nombres = (curso.formadorAbc || '').split(';').map(n => n.trim()).filter(n => n);
-                                if (nombres.length > 0) { 
+                        <div class="destinatarios-strip formador-strip" id="ed-formador" contenteditable="true">
+                            <%
+                                // Varios formadores vienen separados por punto y coma: uno por renglón.
+                                const nombresFormador = (curso.formadorAbc || '').split(';').map(n => n.trim()).filter(n => n);
                             %>
-                                <span>Formador/a: <%= nombres[0].toUpperCase() %></span>
-                                
-                                <% if (nombres.length > 1) { %>
-                                    <div style="display: block; margin-top: 2px;">
-                                        Formador/a: <%= nombres.slice(1).join(' ; ').toUpperCase() %>
-                                    </div>
-                                <% } %>
+                            <div class="formador-rotulo"><%= nombresFormador.length > 1 ? 'Formadores:' : 'Formador/a:' %></div>
+                            <% if (nombresFormador.length > 0) { %>
+                                <% nombresFormador.forEach(n => { %><div class="formador-nombre" data-completo="<%= n %>"><%= n %></div><% }) %>
                             <% } else { %>
-                                <span> A DESIGNAR</span>
+                                <div class="formador-nombre">A designar</div>
                             <% } %>
                         </div>
 
-                        <div class="destinatarios-strip" style="margin-top: 8px;">
+                        <div class="destinatarios-strip" style="margin-top: 6px;">
                               <span id="ed-destinatarios" contenteditable="true">
                                 Destinatarios: <%= (curso.publicacionDrupal?.nivel || '').toUpperCase() %>
                             </span>
@@ -532,6 +564,28 @@
                     <% if (curso.detalleFlyer) { %>
                         <div class="panel-detalle" id="ed-detalle" contenteditable="true">
                             <i class="bi bi-asterisk"></i><span class="detalle-texto"><%= curso.detalleFlyer %></span>
+                        </div>
+                    <% } %>
+
+                    <%
+                        // Invitados/as: un bloque por invitado/a, separados por una línea en blanco;
+                        // primera línea el nombre, las siguientes sus títulos.
+                        const invitados = (curso.invitadosFlyer || '')
+                            .replace(/\r/g, '')
+                            .split(/\n\s*\n/)
+                            .map(bloque => bloque.split('\n').map(l => l.trim()).filter(Boolean))
+                            .filter(bloque => bloque.length);
+                    %>
+                    <% if (invitados.length) { %>
+                        <div class="panel-invitados" id="panel-invitados">
+                            <div id="ed-invitados" contenteditable="true">
+                                <% invitados.forEach(([nombre, ...titulos]) => { %>
+                                    <div class="invitado">
+                                        <div class="invitado-nombre"><%= nombre %></div>
+                                        <% titulos.forEach(titulo => { %><div class="invitado-titulo"><%= titulo %></div><% }) %>
+                                    </div>
+                                <% }) %>
+                            </div>
                         </div>
                     <% } %>
 
@@ -548,9 +602,12 @@
         const primerEnc = new Date(curso.encuentros[0].fecha);
         const dias = ['DOMINGO','LUNES','MARTES','MIÉRCOLES','JUEVES','VIERNES','SÁBADO'];
 
-        const toArgentina = (date) => {
-            return new Date(date.toLocaleString('en-US', { timeZone: 'America/Argentina/Buenos_Aires' }));
-        };
+        // Fechas "de solo día" (guardadas a las 00:00 UTC, sin hora): se respeta ese día. Antes se pasaban
+        // a hora argentina y quedaban en el día anterior (un 22/02 salía 21/02).
+        const esSoloDia = (date) => date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && date.getUTCSeconds() === 0;
+        const toArgentina = (date) => esSoloDia(date)
+            ? new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+            : new Date(date.toLocaleString('en-US', { timeZone: 'America/Argentina/Buenos_Aires' }));
 
         const listaFechas = curso.encuentros.map(enc => {
             const d = toArgentina(new Date(enc.fecha));
@@ -559,16 +616,31 @@
             return `${dia}/${mes}`;
         }).join(', ');
 
+        const encConHora = curso.encuentros.map(e => new Date(e.fecha)).find(d => !esSoloDia(d));
         const encLocal = toArgentina(primerEnc);
-        const hora = `${String(encLocal.getHours()).padStart(2,'0')}:${String(encLocal.getMinutes()).padStart(2,'0')} hs.`;
-    %>
-        <div class="dia-semana" style="font-weight: 800; font-size: 1.2rem; margin-bottom: 4px;">
-            <%= dias[encLocal.getDay()] %>
-        </div>
+        const horaLocal = encConHora ? toArgentina(encConHora) : null;
+        const hora = horaLocal ? `${String(horaLocal.getHours()).padStart(2,'0')}:${String(horaLocal.getMinutes()).padStart(2,'0')} hs.` : '';
 
-        <div class="fecha-linea" id="ed-fecha" contenteditable="true" style="line-height: 1.2;">
-            <%= listaFechas %>
-        </div>
+        // ¿Todos los encuentros caen el mismo día de la semana? Si sí: encabezado con el día y fechas seguidas.
+        // Si no: sin encabezado y una fecha por renglón con su día abreviado (Mar 16/02, Jue 18/02…).
+        const DIAS_CORTOS = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+        const fechasArg = curso.encuentros.map(enc => toArgentina(new Date(enc.fecha)));
+        const mismoDiaSemana = fechasArg.every(d => d.getDay() === fechasArg[0].getDay());
+        const fechasPorRenglon = fechasArg.map(d =>
+            `${DIAS_CORTOS[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`);
+    %>
+        <% if (mismoDiaSemana) { %>
+            <div class="dia-semana" style="font-weight: 800; font-size: 1.2rem; margin-bottom: 4px;">
+                <%= dias[encLocal.getDay()] %>
+            </div>
+            <div class="fecha-linea" id="ed-fecha" contenteditable="true" style="line-height: 1.2;">
+                <%= listaFechas %>
+            </div>
+        <% } else { %>
+            <div class="fecha-linea fechas-lista" id="ed-fecha" contenteditable="true" style="line-height: 1.2;">
+                <% fechasPorRenglon.forEach(f => { %><div class="fecha-item"><%= f %></div><% }) %>
+            </div>
+        <% } %>
 
         <div class="hora-badge" id="ed-hora" contenteditable="true">
             <%= hora %>
@@ -587,11 +659,23 @@
 </div>
                 
 
-                <div class="panel-orange-footer" id="ed-panel-footer" contenteditable="true">    
-                    <span>FRECUENCIA:</span>
-                    <span>Semanal</span>
+<%
+// Frecuencia solo si los encuentros siguen un ritmo fijo (cada 7 o 14 días); si no, no se muestra.
+// Modalidad según el formato del curso (el campo del encuentro casi siempre quedó en "Presencial" por defecto).
+const _fechasFlyer = (curso.encuentros || []).map(e => new Date(e.fecha)).filter(d => !isNaN(d)).sort((a, b) => a - b);
+const _saltos = _fechasFlyer.slice(1).map((d, i) => Math.round((d - _fechasFlyer[i]) / 864e5));
+const frecuenciaFlyer = _saltos.length && _saltos.every(s => s === 7) ? 'Semanal'
+    : _saltos.length && _saltos.every(s => s === 14) ? 'Quincenal' : '';
+const modalidadFlyer = { '2': 'Presencial', '3': 'Virtual', '5': 'Combinada' }[String(curso.idformato ?? '')]
+    || curso.encuentros?.[0]?.modalidad || 'Presencial';
+%>
+                <div class="panel-orange-footer" id="ed-panel-footer" contenteditable="true">
+                    <% if (frecuenciaFlyer) { %>
+                        <span>FRECUENCIA:</span>
+                        <span><%= frecuenciaFlyer %></span>
+                    <% } %>
                     <span>MODALIDAD: </span>
-                    <span><%= curso.encuentros?.[0]?.modalidad || 'Presencial.' %></span>
+                    <span><%= modalidadFlyer %></span>
                 </div>
 
                     </div>
@@ -646,6 +730,7 @@
                             <li>Fecha</li>
                             <li>Hora</li>
                             <li>Distrito / sede</li>
+                            <li>Detalle e invitados/as (si se cargaron)</li>
                         </ul>
 
                         <%- include('../../partials/publicarEnRedesPanel', { curso }) %>
@@ -703,6 +788,29 @@ document.getElementById('cargo-titulo').addEventListener('input', function () {
     window.addEventListener('load', fitDetalle);
     document.getElementById('ed-detalle')?.addEventListener('input', fitDetalle);
 
+    // Invitados/as: la tarjeta va debajo del panel naranja y termina antes del logo;
+    // si no entra, se achica la letra.
+    function fitInvitados() {
+        const el = document.getElementById('panel-invitados');
+        const naranja = document.querySelector('.panel-orange');
+        const logo = document.querySelector('.panel-back img');
+        const flyer = document.getElementById('flyer');
+        if (!el || !naranja || !logo || !flyer) return;
+        const base = flyer.getBoundingClientRect().top;
+        const top = naranja.getBoundingClientRect().bottom - base + 10;
+        const disponible = (logo.getBoundingClientRect().top - base - 8) - top;
+        el.style.top = top + 'px';
+        el.style.maxHeight = disponible + 'px';
+        el.style.fontSize = '';
+        let size = parseFloat(getComputedStyle(el).fontSize);
+        while (el.scrollHeight > disponible + 1 && size > 6) {
+            size -= 0.5;
+            el.style.fontSize = size + 'px';
+        }
+    }
+    window.addEventListener('load', fitInvitados);
+    document.getElementById('ed-invitados')?.addEventListener('input', fitInvitados);
+
     // Descargar como PNG 2x
     const nombreArchivoFlyer = <%- JSON.stringify(
         [
@@ -725,7 +833,7 @@ document.getElementById('cargo-titulo').addEventListener('input', function () {
                 scale: 2,
                 useCORS: true,
                 allowTaint: true,
-                backgroundColor: '#F0EBE3'
+                backgroundColor: '#FDEEE6'
             });
         } finally {
             editables.forEach(el => el.setAttribute('contenteditable', 'true'));
@@ -793,5 +901,41 @@ document.getElementById('ed-titulo').addEventListener('input', function () {
     }
 });
     </script>
+<script>
+// Nombre del formador en un solo renglón: si no entra, se abrevia por pasos.
+// 1) completo · 2) inicial del segundo nombre (y siguientes) · 3) además, inicial del segundo apellido.
+// Si aun así no entra, se deja saltar de renglón.
+(function () {
+    const inicial = (p) => p.charAt(0).toUpperCase() + '.';
+    const abreviarDesdeElSegundo = (texto) => {
+        const partes = texto.trim().split(/\s+/);
+        return [partes[0], ...partes.slice(1).map(inicial)].join(' ');
+    };
+    function variantes(completo) {
+        const coma = completo.indexOf(',');
+        if (coma < 0) return [completo, abreviarDesdeElSegundo(completo)];
+        const apellidos = completo.slice(0, coma).trim();
+        const nombres = completo.slice(coma + 1).trim();
+        return [
+            completo,
+            `${apellidos}, ${abreviarDesdeElSegundo(nombres)}`,
+            `${abreviarDesdeElSegundo(apellidos)}, ${abreviarDesdeElSegundo(nombres)}`
+        ];
+    }
+    function ajustar() {
+        document.querySelectorAll('.formador-nombre[data-completo]').forEach(el => {
+            el.classList.remove('puede-saltar');
+            const opciones = [...new Set(variantes(el.dataset.completo))];
+            for (const texto of opciones) {
+                el.textContent = texto;
+                if (el.scrollWidth <= el.clientWidth) return;
+            }
+            el.textContent = opciones[opciones.length - 1];
+            el.classList.add('puede-saltar');
+        });
+    }
+    (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(ajustar);
+})();
+</script>
 </body>
 </html>
