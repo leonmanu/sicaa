@@ -30,6 +30,20 @@ class PlantillaDispositivoService {
         });
     }
 
+    // Crea o actualiza la plantilla de un dispositivo (desde ahí reemplaza los textos de fábrica).
+    async guardarPorDispositivo(datos) {
+        if (!datos.dispositivo) throw new Error('Falta el dispositivo.');
+        return await plantillaDispositivoRepo.guardarPorDispositivo(datos.dispositivo, {
+            nombrePlural: datos.nombrePlural || datos.dispositivo,
+            encabezado: (datos.encabezado || '').trim(),
+            lineaInscripcion: (datos.lineaInscripcion || '').trim(),
+            lineaExtra: (datos.lineaExtra || '').trim(),
+            hashtag: (datos.hashtag || '').trim(),
+            queSonBullets: this._textoABullets(datos.queSonBullets),
+            requisitosBullets: this._textoABullets(datos.requisitosBullets)
+        });
+    }
+
     async eliminar(id) {
         return await plantillaDispositivoRepo.eliminar(id);
     }

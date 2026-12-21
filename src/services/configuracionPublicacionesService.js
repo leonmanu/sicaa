@@ -10,6 +10,7 @@ class ConfiguracionPublicacionesService {
         const textoABullets = (texto) => (texto || '').split('\n').map(l => l.trim()).filter(Boolean);
 
         return await configuracionPublicacionesRepo.actualizar(ciieId, {
+            enlaceInscripcionOficial: (datos.enlaceInscripcionOficial || '').trim(),
             requisitosDefaultBullets: textoABullets(datos.requisitosDefaultBullets),
             cierreFacebook: datos.cierreFacebook || '',
             cierreInstagram: datos.cierreInstagram || '',

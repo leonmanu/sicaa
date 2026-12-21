@@ -1,11 +1,12 @@
 const plantillaDispositivoService = require('../services/plantillaDispositivoService');
+const publicacionService = require('../services/publicacionService');
 
 class PlantillaDispositivoController {
 
     getLista = async (req, res) => {
         try {
-            const plantillas = await plantillaDispositivoService.getTodas();
-            res.render('pages/publicacion/plantillasDispositivoList', { plantillas, user: req.user });
+            const tipos = await publicacionService.getTiposConTextos();
+            res.render('pages/publicacion/plantillasDispositivoList', { tipos, user: req.user });
         } catch (error) {
             console.error('Error en getLista (plantillas):', error.message);
             req.flash('error', 'No se pudieron cargar las plantillas.');
@@ -15,8 +16,8 @@ class PlantillaDispositivoController {
 
     postCrear = async (req, res) => {
         try {
-            await plantillaDispositivoService.crear(req.body);
-            req.flash('success', 'Plantilla creada correctamente.');
+            await plantillaDispositivoService.guardarPorDispositivo(req.body);
+            req.flash('success', `Textos de "${req.body.dispositivo}" guardados.`);
         } catch (error) {
             console.error('Error en postCrear (plantillas):', error.message);
             req.flash('error', error.message || 'No se pudo crear la plantilla.');

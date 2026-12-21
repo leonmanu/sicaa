@@ -21,12 +21,83 @@ const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
+// Tipos de propuesta que se difunden. Cada uno sale en su propio post grupal.
+// Los textos son los de fábrica (tomados de los posts del CIIE Laferrere); la
+// plantilla del dispositivo (/plantillas-dispositivo), si se guardó, los reemplaza.
+// El orden importa: "Taller en Servicio" antes que "Taller" a secas.
+const LINEA_INSCRIPCION = 'Inscripciones abiertas hasta el inicio de cada propuesta o hasta agotar vacantes.';
 const CATEGORIAS = [
-    { clave: 'taller', regex: /taller/i, plural: 'TALLERES', singular: 'Taller' },
-    { clave: 'seminario', regex: /seminario/i, plural: 'SEMINARIOS', singular: 'Seminario' },
-    { clave: 'extension', regex: /extensi/i, plural: 'EXPERIENCIAS DE EXTENSIÓN', singular: 'Experiencia' }
+    {
+        clave: 'taller_servicio', regex: /taller\s+en\s+servicio/i, dispositivo: 'Taller en Servicio',
+        plural: 'TALLERES EN SERVICIO', singular: 'Taller en servicio',
+        textos: {
+            encabezado: '¡Llegan los Talleres en Servicio del {ciie}!',
+            lineaInscripcion: LINEA_INSCRIPCION,
+            queSonBullets: [
+                'Capacitaciones de 3 encuentros presenciales de 4 horas cada uno',
+                'Se desarrollan dentro del horario escolar',
+                'Incluyen trabajo extracurso, que completa la carga horaria',
+                'Modalidad: Presencial',
+                'Otorgan puntaje por sí mismos'
+            ],
+            requisitosBullets: ['Ser docente en actividad'],
+            lineaExtra: '',
+            hashtag: '#TalleresEnServicioCIIE'
+        }
+    },
+    {
+        clave: 'taller', regex: /taller/i, dispositivo: 'Taller Fuera de Servicio',
+        plural: 'TALLERES', singular: 'Taller',
+        textos: {
+            encabezado: '¡Nuevos Talleres gratuitos para docentes en el {ciie}!',
+            lineaInscripcion: LINEA_INSCRIPCION,
+            queSonBullets: [
+                'Capacitaciones de 5 encuentros de 3 horas',
+                'Se cursan fuera del horario escolar',
+                'Modalidad: Presencial, Virtual o Bimodal',
+                'Otorgan puntaje por sí mismos (no requieren otras propuestas)'
+            ],
+            requisitosBullets: [],
+            lineaExtra: '',
+            hashtag: '#TalleresCIIE'
+        }
+    },
+    {
+        clave: 'seminario', regex: /seminario/i, dispositivo: 'Seminario',
+        plural: 'SEMINARIOS', singular: 'Seminario',
+        textos: {
+            encabezado: '¡Nuevos Seminarios gratuitos para docentes en el {ciie}!',
+            lineaInscripcion: LINEA_INSCRIPCION,
+            queSonBullets: [
+                'Capacitaciones de 3 encuentros que se complementan con dos extensiones de 1 encuentro',
+                'Se cursan fuera del horario escolar',
+                'Modalidad: Presencial, Virtual o Bimodal'
+            ],
+            requisitosBullets: [],
+            lineaExtra: '',
+            hashtag: '#SeminariosCIIE'
+        }
+    },
+    {
+        clave: 'extension', regex: /extensi/i, dispositivo: 'Extensión CIIE',
+        plural: 'EXPERIENCIAS DE EXTENSIÓN', singular: 'Experiencia',
+        textos: {
+            encabezado: '¡Más Experiencias de Extensión del {ciie}!',
+            lineaInscripcion: LINEA_INSCRIPCION,
+            queSonBullets: [
+                'Propuestas formativas breves, de un solo encuentro',
+                'Se cursan fuera del horario escolar',
+                'Modalidad: Presencial',
+                'Complementan los seminarios dictados anteriormente'
+            ],
+            requisitosBullets: [],
+            lineaExtra: '¡Ideal para quienes participaron de seminarios anteriores y desean ampliar contenidos!',
+            hashtag: '#ExperienciasCIIE'
+        }
+    }
 ];
-const CATEGORIA_OTRA = { clave: 'otra', plural: 'PROPUESTAS', singular: 'Propuesta' };
+const CATEGORIA_OTRA = { clave: 'otra', plural: 'PROPUESTAS', singular: 'Propuesta', textos: {} };
+const ORDINALES_ITINERARIO = { 1: '1°', 2: '2°' };
 
 function error(mensaje, statusCode) {
     const err = new Error(mensaje);
@@ -93,6 +164,28 @@ class PublicacionService {
         return `${meses[0]} A ${meses[meses.length - 1]}`;
     }
 
+    // "Abril / Mayo", "Marzo a Julio" (para el texto; mesesDe queda en mayúsculas para la carátula)
+    _mesesTexto(cursos) {
+        return this.mesesDe(cursos).toLowerCase()
+            .replace(/(^|\/\s*|\sa\s)([a-zñáéíóú])/g, (m, antes, letra) => antes + letra.toUpperCase());
+    }
+
+    // "1° Itinerario 2026 | Abril / Mayo". Sin itinerario (o el 0, de febrero): "Febrero 2026".
+    // El itinerario de cada curso lo da su fecha de inicio, así que no se mezclan dentro de un curso.
+    lineaCalendario(cursos) {
+        const meses = this._mesesTexto(cursos);
+        const anios = [...new Set(cursos.map(c => {
+            if (c.anio) return c.anio;
+            const inicio = this._fechaInicio(c);
+            return inicio ? fechaArgentina(inicio).getUTCFullYear() : null;
+        }).filter(Boolean))].sort();
+        const anio = anios.join(' / ');
+        const itinerarios = [...new Set(cursos.map(c => c.itinerario).filter(i => ORDINALES_ITINERARIO[i]))].sort();
+        if (itinerarios.length === 0) return [meses, anio].filter(Boolean).join(' ');
+        const ordinales = itinerarios.map(i => ORDINALES_ITINERARIO[i]).join(' y ');
+        return `${ordinales} Itinerario ${anio}${meses ? ` | ${meses}` : ''}`;
+    }
+
     tituloDe(cursos) {
         const claves = new Set(cursos.map(c => this.categoria(c.dispositivo).clave));
         if (claves.size !== 1) return CATEGORIA_OTRA.plural;
@@ -135,19 +228,51 @@ class PublicacionService {
         return (bullets || []).map(b => `${emoji} ${b}`).join('\n');
     }
 
-    // "¿Qué son?" solo si todas las propuestas son del mismo tipo (p. ej. talleres
-    // en servicio y fuera de servicio cuentan como talleres).
-    async _armarBloqueQueSonYRequisitos(cursos, configuracion) {
+    // Textos del tipo de las propuestas (fábrica o plantilla guardada). null si se mezclan tipos.
+    async _textosDelTipo(cursos) {
         const categorias = new Set(cursos.map(c => this.categoria(c.dispositivo).clave));
-        const mismoTipo = categorias.size === 1 && !categorias.has(CATEGORIA_OTRA.clave);
+        if (categorias.size !== 1 || categorias.has(CATEGORIA_OTRA.clave)) return null;
+        const categoria = this.categoria(cursos[0].dispositivo);
         const dispositivos = [...new Set(cursos.map(c => c.dispositivo).filter(Boolean))];
-        const dispositivo = dispositivos.length === 1 ? dispositivos[0] : (mismoTipo ? cursos[0].dispositivo : null);
-        const plantilla = dispositivo ? await plantillaDispositivoRepo.getPorDispositivo(dispositivo) : null;
+        const plantilla = await plantillaDispositivoRepo.getPorDispositivo(dispositivos.length === 1 ? dispositivos[0] : categoria.dispositivo)
+            || await plantillaDispositivoRepo.getPorDispositivo(categoria.dispositivo);
 
-        const queSonBullets = plantilla?.queSonBullets?.length ? plantilla.queSonBullets : [];
-        const requisitosBullets = plantilla?.requisitosBullets?.length
-            ? plantilla.requisitosBullets
-            : configuracion.requisitosDefaultBullets;
+        return this._mezclarTextos(categoria, plantilla);
+    }
+
+    // Si el tipo tiene plantilla guardada, manda ella entera (un campo vacío es "sin
+    // esa línea"); si no, los textos de fábrica. Los requisitos vacíos caen en los
+    // generales de la configuración del CIIE, y encabezado/inscripción vacíos en los genéricos.
+    _mezclarTextos(categoria, plantilla) {
+        if (!plantilla) return { ...categoria.textos };
+        const textos = {};
+        for (const campo of Object.keys(categoria.textos)) {
+            textos[campo] = plantilla[campo] ?? (Array.isArray(categoria.textos[campo]) ? [] : '');
+        }
+        return textos;
+    }
+
+    // Para /plantillas-dispositivo: cada tipo con el texto que se usa y el de fábrica.
+    async getTiposConTextos() {
+        return await Promise.all(CATEGORIAS.map(async categoria => {
+            const plantilla = await plantillaDispositivoRepo.getPorDispositivo(categoria.dispositivo);
+            return {
+                clave: categoria.clave,
+                dispositivo: categoria.dispositivo,
+                plural: categoria.plural,
+                textos: this._mezclarTextos(categoria, plantilla),
+                fabrica: categoria.textos,
+                plantillaId: plantilla?._id ? String(plantilla._id) : null
+            };
+        }));
+    }
+
+    // "¿Qué son?" y requisitos, más los hashtags. Si se mezclan tipos solo van los requisitos generales.
+    _armarBloqueQueSonYRequisitos(textos, configuracion) {
+        const queSonBullets = textos?.queSonBullets || [];
+        const requisitosBullets = textos?.requisitosBullets?.length
+            ? textos.requisitosBullets
+            : (configuracion.requisitosDefaultBullets || []);
 
         const lineas = [];
         if (queSonBullets.length) {
@@ -159,7 +284,7 @@ class PublicacionService {
             lineas.push(this._bulletsATexto(requisitosBullets, '✅'));
         }
 
-        const hashtags = [plantilla?.hashtag, ...(configuracion.hashtagsFijos || [])].filter(Boolean).join(' ');
+        const hashtags = [textos?.hashtag, ...(configuracion.hashtagsFijos || [])].filter(Boolean).join(' ');
         return { bloque: lineas.join('\n'), hashtags };
     }
 
@@ -168,8 +293,20 @@ class PublicacionService {
         return ciie?.clave && base ? `${base}/curso/publico/${ciie.clave}` : null;
     }
 
+    // Nombre del CIIE para los textos ({ciie}): el de la base, con "CIIE" en mayúsculas
+    // ("Ciie Laferrere" → "CIIE Laferrere"). Sirve también donde hay dos CIIE en un distrito.
+    nombreCiie(ciie) {
+        const nombre = (ciie?.nombre || '').trim();
+        if (!nombre) return 'CIIE';
+        return /^ciie\b/i.test(nombre) ? nombre.replace(/^ciie\b/i, 'CIIE') : `CIIE ${nombre}`;
+    }
+
     async _armarCaption({ cursos, red, tipo, ciie, configuracion }) {
-        const { bloque, hashtags } = await this._armarBloqueQueSonYRequisitos(cursos, configuracion);
+        const textos = await this._textosDelTipo(cursos);
+        const { bloque, hashtags } = this._armarBloqueQueSonYRequisitos(textos, configuracion);
+        const nombreCiie = this.nombreCiie(ciie);
+        const enlaceOficial = (configuracion.enlaceInscripcionOficial || '').trim();
+        const enlaceSicaa = this._enlacePaginaPublica(ciie);
         const secciones = [];
 
         if (tipo === 'individual') {
@@ -181,34 +318,47 @@ class PublicacionService {
             const encabezado = [`📢 ${titulo.toUpperCase()}`];
             if (fecha) encabezado.push(`🗓️ ${fecha}`);
             if (formador) encabezado.push(`👤 Formador/a: ${formador}`);
-            if (ciie?.distrito) encabezado.push(`📍 ${ciie.distrito}, Bs. As.`);
+            const lugar = [ciie?.localidad, ciie?.distrito].filter(Boolean).join(', ');
+            if (lugar) encabezado.push(`📍 ${lugar}, Bs. As.`);
             secciones.push(encabezado.join('\n'));
+            if (bloque) secciones.push(bloque);
+
+            if (red === 'instagram') {
+                secciones.push('🔗 Inscribite desde el enlace en la bio');
+            } else {
+                const enlace = curso.publicacionDrupal?.enlaceInscripcion || curso.enlaceInscripcion || enlaceOficial || enlaceSicaa;
+                if (enlace) secciones.push(`🔗 Inscribite acá:\n${enlace}`);
+            }
         } else {
-            const titulo = this.tituloDe(cursos);
-            const meses = this.mesesDe(cursos);
-            const lugar = ciie?.localidad || ciie?.nombre || '';
-            const encabezado = [`📢 ¡Inscripción abierta! ${titulo} en el CIIE de ${lugar}`];
-            encabezado.push('Formación gratuita, de calidad y con puntaje docente.');
-            if (meses) encabezado.push(`🗓️ ${meses.charAt(0) + meses.slice(1).toLowerCase()}`);
+            const encabezadoTipo = (textos?.encabezado || `¡Inscripción abierta! ${this.tituloDe(cursos)} en el {ciie}`)
+                .replace(/\{ciie\}/gi, nombreCiie);
+            const encabezado = [`📢 ${encabezadoTipo}`, 'Formación gratuita, de calidad y con puntaje docente.'];
+            const calendario = this.lineaCalendario(cursos);
+            if (calendario) encabezado.push(`🗓️ ${calendario}`);
+            encabezado.push(`👉 ${textos?.lineaInscripcion || LINEA_INSCRIPCION}`);
             secciones.push(encabezado.join('\n'));
 
-            const mezcla = titulo === CATEGORIA_OTRA.plural;
+            if (bloque) secciones.push(bloque);
+
+            const cierreEnlaces = [];
+            if (red === 'instagram') {
+                cierreEnlaces.push('🔗 Inscribite desde el enlace en la bio');
+            } else if (enlaceOficial) {
+                cierreEnlaces.push(`🔗 Inscribite acá:\n${enlaceOficial}`);
+                if (enlaceSicaa) cierreEnlaces.push(`🔗 Enlace alternativo:\n${enlaceSicaa}`);
+            } else if (enlaceSicaa) {
+                cierreEnlaces.push(`🔗 Inscribite acá:\n${enlaceSicaa}`);
+            }
+            if (textos?.lineaExtra) cierreEnlaces.push(`💡 ${textos.lineaExtra}`);
+            if (cierreEnlaces.length) secciones.push(cierreEnlaces.join('\n'));
+
+            // La lista va casi al final (antes del cierre y los hashtags): arriba, lo que son y cómo inscribirse.
+            const mezcla = !textos;
             secciones.push(cursos.map(curso => {
-                const nombre = (curso.tituloFormulario || curso.nombrePropuesta || '').toUpperCase();
+                const nombre = (curso.tituloFormulario || curso.nombrePropuesta || '').trim();
                 const tipoCorto = mezcla ? ` (${this.categoria(curso.dispositivo).singular})` : '';
                 return `🔸 ${nombre}${tipoCorto} — ${this._fechaCorta(this._fechaInicio(curso))}`;
             }).join('\n'));
-        }
-
-        if (bloque) secciones.push(bloque);
-
-        if (red === 'instagram') {
-            secciones.push('🔗 Inscribite desde el enlace en la bio');
-        } else {
-            const enlace = tipo === 'individual'
-                ? (cursos[0].publicacionDrupal?.enlaceInscripcion || cursos[0].enlaceInscripcion)
-                : this._enlacePaginaPublica(ciie);
-            if (enlace) secciones.push(`🔗 Inscribite acá:\n${enlace}`);
         }
 
         const cierre = red === 'facebook' ? configuracion.cierreFacebook : configuracion.cierreInstagram;
@@ -292,7 +442,24 @@ class PublicacionService {
         }
     }
 
-    async crear(cursoLocalIds, usuario) {
+    // Cada tipo (talleres en servicio, talleres, seminarios, extensión) sale en su
+    // propio post: tienen textos distintos. permitirMezcla solo para repetir una
+    // publicación vieja que ya los mezclaba.
+    _rechazarMezclaDeTipos(cursos) {
+        const porTipo = new Map();
+        for (const c of cursos) {
+            const cat = this.categoria(c.dispositivo);
+            porTipo.set(cat.clave, (porTipo.get(cat.clave) || 0) + 1);
+        }
+        if (porTipo.size > 1) {
+            const detalle = [...porTipo.entries()]
+                .map(([clave, n]) => `${n} ${(CATEGORIAS.find(c => c.clave === clave) || CATEGORIA_OTRA).plural.toLowerCase()}`)
+                .join(', ');
+            throw error(`Cada tipo de propuesta se publica por separado y elegiste varios (${detalle}). Dejá seleccionado un solo tipo.`, 400);
+        }
+    }
+
+    async crear(cursoLocalIds, usuario, { permitirMezcla = false } = {}) {
         const ids = [...new Set((cursoLocalIds || []).map(String))];
         if (ids.length === 0) throw error('No se eligió ninguna propuesta.', 400);
         const ciieId = usuario?.referenciaId;
@@ -306,6 +473,7 @@ class PublicacionService {
         }
 
         const cursos = this._ordenarPorFecha(await this._cargarCursos(ids, ciieId));
+        if (!permitirMezcla) this._rechazarMezclaDeTipos(cursos);
         const partes = tipo === 'individual' ? [cursos] : this.repartirParaInstagram(cursos);
 
         const publicacion = new Publicacion({
@@ -340,7 +508,7 @@ class PublicacionService {
             await this._refrescar(publicacion, new Map(cursos.map(c => [String(c._id), c])), ciie);
             return await publicacion.save();
         }
-        return await this.crear(ids, usuario);
+        return await this.crear(ids, usuario, { permitirMezcla: true });
     }
 
     // ─── Lectura ─────────────────────────────────────────────────────────

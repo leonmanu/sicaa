@@ -79,6 +79,13 @@
             <div class="card-header border-secondary fw-bold">Textos de las publicaciones</div>
             <div class="card-body">
                 <form method="POST" action="/publicaciones/configuracion">
+                    <div class="row g-3 mb-3">
+                        <div class="col-12">
+                            <label class="form-label small text-muted" for="inputEnlaceOficial">Enlace oficial de inscripción (buscador de ABC)</label>
+                            <input type="url" id="inputEnlaceOficial" name="enlaceInscripcionOficial" class="form-control bg-dark text-white border-secondary" value="<%= configuracion.enlaceInscripcionOficial || '' %>" placeholder="https://abc.gob.ar/ciie/…/Buscador_Propuestas_Formativas" required>
+                            <div class="form-text">Obligatorio. Es el enlace principal de los posts grupales de Facebook; debajo sale la página pública de SICAA como alternativo.</div>
+                        </div>
+                    </div>
                     <div class="mb-3">
                         <label class="form-label small text-muted">Cierre para Facebook</label>
                         <input type="text" name="cierreFacebook" class="form-control bg-dark text-white border-secondary" value="<%= configuracion.cierreFacebook %>">

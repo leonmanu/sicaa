@@ -23,6 +23,14 @@ class PlantillaDispositivoRepo {
         return await PlantillaDispositivo.findByIdAndUpdate(id, { $set: datos }, { new: true });
     }
 
+    async guardarPorDispositivo(dispositivo, datos) {
+        return await PlantillaDispositivo.findOneAndUpdate(
+            { dispositivo },
+            { $set: datos, $setOnInsert: { dispositivo } },
+            { upsert: true, new: true }
+        );
+    }
+
     async eliminar(id) {
         return await PlantillaDispositivo.findByIdAndDelete(id);
     }

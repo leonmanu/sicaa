@@ -206,6 +206,17 @@
                     </form>
                 </div>
 
+                <!-- Selección para publicar -->
+                <div id="barraSeleccion" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    <div class="form-check mb-0 me-2">
+                        <input class="form-check-input" type="checkbox" id="checkTodos">
+                        <label class="form-check-label" for="checkTodos">Seleccionar todos</label>
+                    </div>
+                    <span class="text-muted small">Por tipo:</span>
+                    <span id="botonesPorTipo" class="d-flex flex-wrap gap-2"></span>
+                    <span id="contadorSeleccion" class="ms-auto small text-muted"></span>
+                </div>
+
                 <!-- Resultados -->
                 <div class="row" id="flyersContainer">
                     <% if (cursos && cursos.length > 0) { %>
@@ -498,6 +509,65 @@
                 this.innerHTML = '<i class="bi bi-download me-1"></i>Descargar Todos';
             }, 4000);
         });
+
+        // ─── Selección ───
+        // Solo cuentan las casillas habilitadas (vinculadas y que no empezaron).
+        // Cada tipo se publica por separado, por eso los atajos por dispositivo.
+        (function () {
+            const casillas = () => Array.from(document.querySelectorAll('.check-curso-publicar:not(:disabled)'));
+            const checkTodos = document.getElementById('checkTodos');
+            const contador = document.getElementById('contadorSeleccion');
+            const contenedorTipos = document.getElementById('botonesPorTipo');
+
+            const porTipo = new Map();
+            casillas().forEach(chk => {
+                const tipo = chk.dataset.dispositivo || 'Sin dispositivo';
+                porTipo.set(tipo, (porTipo.get(tipo) || 0) + 1);
+            });
+            porTipo.forEach((cantidad, tipo) => {
+                const boton = document.createElement('button');
+                boton.type = 'button';
+                boton.className = 'btn btn-sm btn-outline-info btn-seleccionar-tipo';
+                boton.dataset.tipo = tipo;
+                boton.textContent = `${tipo} (${cantidad})`;
+                boton.title = `Seleccionar solo: ${tipo}`;
+                contenedorTipos.appendChild(boton);
+            });
+
+            function actualizar() {
+                const todas = casillas();
+                const marcadas = todas.filter(c => c.checked);
+                checkTodos.checked = todas.length > 0 && marcadas.length === todas.length;
+                checkTodos.indeterminate = marcadas.length > 0 && marcadas.length < todas.length;
+                checkTodos.disabled = todas.length === 0;
+                const tipos = new Set(marcadas.map(c => c.dataset.dispositivo));
+                contador.innerHTML = marcadas.length
+                    ? `${marcadas.length} seleccionada/s${tipos.size > 1 ? ' · <span class="text-warning">de varios tipos: se publican por separado</span>' : ''}`
+                    : '';
+                document.querySelectorAll('.btn-seleccionar-tipo').forEach(b => {
+                    const delTipo = todas.filter(c => c.dataset.dispositivo === b.dataset.tipo);
+                    const activo = marcadas.length > 0 && marcadas.length === delTipo.length && delTipo.every(c => c.checked);
+                    b.classList.toggle('btn-info', activo);
+                    b.classList.toggle('text-dark', activo);
+                    b.classList.toggle('btn-outline-info', !activo);
+                });
+            }
+
+            checkTodos.addEventListener('change', () => {
+                casillas().forEach(c => { c.checked = checkTodos.checked; });
+                actualizar();
+            });
+            contenedorTipos.addEventListener('click', e => {
+                const boton = e.target.closest('.btn-seleccionar-tipo');
+                if (!boton) return;
+                casillas().forEach(c => { c.checked = c.dataset.dispositivo === boton.dataset.tipo; });
+                actualizar();
+            });
+            document.addEventListener('change', e => {
+                if (e.target.classList?.contains('check-curso-publicar')) actualizar();
+            });
+            actualizar();
+        })();
 
         // ─── Publicar en redes ───
         // Una propuesta → publicación individual; varias → carrusel con carátula oficial
