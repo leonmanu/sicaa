@@ -9,6 +9,13 @@ const LETRAS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 // Lo que se imprime: el primer lote de la cohorte no lleva letra ("2026CH2"); las correcciones sí ("2026CH2-B")
 const identificadorDe = (cohorte, letra) => (letra === 'A' ? cohorte : `${cohorte}-${letra}`);
 
+// La cohorte es texto libre corto: no siempre es correlativa (ej. "2026CH-Sup" para la de Superior,
+// que coincide en fechas con la última). Letras (con tilde), números, espacio, guion, punto y guion bajo.
+const COHORTE_VALIDA = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,19}$/u;
+
+// Para el nombre del archivo descargado: sin tildes ni espacios
+const paraArchivo = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_');
+
 const getLista = async (req, res) => {
     try {
         const lotes = await LoteCertificadosAbc.find({ ciieId: req.user.referenciaId })
@@ -34,9 +41,11 @@ const postSubir = async (req, res) => {
 
         let nombreArchivo = '';
         try { nombreArchivo = decodeURIComponent(req.get('X-Nombre-Archivo') || ''); } catch (e) { /* nombre ilegible: se ignora */ }
-        const cohorte = ((req.get('X-Cohorte') || '').trim() || cohorteDesdeNombre(nombreArchivo)).toUpperCase();
-        if (!/^\d{4}CH\d$/.test(cohorte)) {
-            return res.status(400).json({ error: 'Indicá la cohorte con el formato 2026CH2.' });
+        let cohorteEnviada = '';
+        try { cohorteEnviada = decodeURIComponent(req.get('X-Cohorte') || ''); } catch (e) { /* ilegible: se usa la del nombre */ }
+        const cohorte = (cohorteEnviada.trim() || cohorteDesdeNombre(nombreArchivo)).replace(/\s+/g, ' ');
+        if (!COHORTE_VALIDA.test(cohorte)) {
+            return res.status(400).json({ error: 'Indicá la cohorte (hasta 20 caracteres: letras, números, espacio, guion o punto). Ej.: 2026CH2 o 2026CH-Sup.' });
         }
 
         // El mismo PDF subido otra vez no gasta una letra nueva
@@ -92,7 +101,15 @@ const ARCHIVOS = {
     'todo': { campos: ['pdfActaRetiro', 'pdfCertificados', 'pdfActas'], prefijo: 'todo' }
 };
 
-const aBuffer = v => (v ? Buffer.from(v.buffer || v) : null);
+// El PDF guardado puede llegar como Buffer de Node o como Binary de MongoDB (con `.buffer`, un Uint8Array).
+// Ojo: el `.buffer` de un Buffer chico es la memoria compartida de Node, no el archivo: se respeta
+// siempre el desplazamiento y el largo de la vista.
+const aBuffer = v => {
+    if (!v) return null;
+    if (Buffer.isBuffer(v)) return v;
+    const vista = ArrayBuffer.isView(v) ? v : v.buffer;
+    return ArrayBuffer.isView(vista) ? Buffer.from(vista.buffer, vista.byteOffset, vista.byteLength) : null;
+};
 
 const getDescarga = async (req, res) => {
     const archivo = ARCHIVOS[req.params.tipo];
@@ -106,7 +123,7 @@ const getDescarga = async (req, res) => {
         const datos = partes.length === 1 ? partes[0] : await unir(partes);
         res.set({
             'Content-Type': 'application/pdf',
-            'Content-Disposition': `inline; filename="${archivo.prefijo}_${identificadorDe(lote.cohorte, lote.letra)}.pdf"`
+            'Content-Disposition': `inline; filename="${archivo.prefijo}_${paraArchivo(identificadorDe(lote.cohorte, lote.letra))}.pdf"`
         });
         res.send(datos);
     } catch (error) {

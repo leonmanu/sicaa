@@ -36,8 +36,7 @@
                     </div>
                     <div class="col-md-3">
                         <label for="cohorte" class="form-label">Cohorte</label>
-                        <input type="text" class="form-control" id="cohorte" placeholder="2026CH2" maxlength="7">
-                        <div class="form-text">Se completa sola con el nombre del archivo.</div>
+                        <input type="text" class="form-control" id="cohorte" placeholder="2026CH2" maxlength="20">
                     </div>
                     <div class="col-md-3 d-grid">
                         <button type="button" class="btn btn-primary fw-bold" id="btnProcesar" disabled>
@@ -46,8 +45,9 @@
                     </div>
                 </div>
                 <div class="form-text mt-3">
-                    El primer PDF de una cohorte sale sin letra (2026CH2); si ABC manda una corrección o ampliación,
-                    sale como 2026CH2-B, después -C, y así. Subir otra vez el mismo PDF no crea un lote nuevo.
+                    La cohorte se completa sola con el nombre del archivo (2026CH2), pero podés escribir otra,
+                    por ejemplo 2026CH-Sup. El primer PDF de una cohorte sale sin letra; si ABC manda una corrección
+                    o ampliación, sale como 2026CH2-B, después -C, y así. Subir otra vez el mismo PDF no crea un lote nuevo.
                 </div>
                 <div id="errorSubida" class="alert alert-danger d-none mt-3 mb-0"></div>
             </div>
@@ -254,8 +254,10 @@
         btn.addEventListener('click', async () => {
             const archivo = inputArchivo.files[0];
             if (!archivo) return;
-            const cohorte = inputCohorte.value.trim().toUpperCase();
-            if (!/^\d{4}CH\d$/.test(cohorte)) return mostrarError('Indicá la cohorte con el formato 2026CH2.');
+            const cohorte = inputCohorte.value.trim().replace(/\s+/g, ' ');
+            if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,19}$/u.test(cohorte)) {
+                return mostrarError('Indicá la cohorte (hasta 20 caracteres: letras, números, espacio, guion o punto). Ej.: 2026CH2 o 2026CH-Sup.');
+            }
 
             cajaError.classList.add('d-none');
             btn.disabled = true;
@@ -266,7 +268,7 @@
                     headers: {
                         'Content-Type': 'application/pdf',
                         'X-Nombre-Archivo': encodeURIComponent(archivo.name),
-                        'X-Cohorte': cohorte
+                        'X-Cohorte': encodeURIComponent(cohorte) // los encabezados HTTP no admiten tildes
                     },
                     body: archivo
                 });

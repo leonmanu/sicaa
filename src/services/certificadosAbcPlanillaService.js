@@ -117,9 +117,18 @@ function verificar(datos, filasPlanilla, cohorte) {
         planilla = planilla.filter(f => normalizar(f.ciie) === normalizar(datos.ciie));
         if (antes !== planilla.length) descartes.push(`${antes - planilla.length} de otros CIIE`);
     }
-    if (cohorte && planilla.some(f => f.aula)) {
+    // El aula empieza con la cohorte de ABC ("2026CH8aula140"). La del lote puede tener un agregado
+    // propio ("2026CH8-Sup"): se compara solo la parte "2026CH8", sin confundir CH1 con CH10.
+    // Si la cohorte no tiene esa forma o ningún aula la usa (ej. "2026CH-Sup"), no se filtra por cohorte.
+    const base = normalizar((String(cohorte).match(/^\s*\d{4}\s*CH\s*\d+/i) || [cohorte])[0]);
+    const deLaCohorte = f => {
+        if (!f.aula) return true;
+        const aula = normalizar(f.aula);
+        return aula.startsWith(base) && !/\d/.test(aula.charAt(base.length));
+    };
+    if (cohorte && planilla.some(f => f.aula) && planilla.some(f => f.aula && deLaCohorte(f))) {
         const antes = planilla.length;
-        planilla = planilla.filter(f => !f.aula || normalizar(f.aula).startsWith(normalizar(cohorte)));
+        planilla = planilla.filter(deLaCohorte);
         if (antes !== planilla.length) descartes.push(`${antes - planilla.length} de otras cohortes`);
     }
     if (!planilla.length) {
