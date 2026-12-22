@@ -185,6 +185,8 @@
             word-break: break-word;
             margin-bottom: auto;
         }
+        #ed-titulo .titulo-fuerte { font-weight: 700; }
+        #ed-titulo .titulo-resto { font-weight: 400; }
 
         /* ─── Panel fechas (gris oscuro) ─────────────────── */
         .panel-fechas-sem {
@@ -462,9 +464,14 @@
                             %></div>
 
                             <!-- Título curso -->
-                            <div class="curso-titulo-sem" id="ed-titulo" contenteditable="true"><%=
-                                (curso.tituloFormulario || curso.nombrePropuesta || 'Título del seminario')
-                            %></div>
+                            <%
+                                    // Como el diseño oficial: hasta los dos puntos en negrita, el resto más liviano.
+                                    // Sin dos puntos, todo en negrita.
+                                    const tituloFlyer = (curso.tituloFormulario || curso.nombrePropuesta || 'Título del seminario').trim();
+                                    const posDosPuntos = tituloFlyer.indexOf(':');
+                                    const tituloFuerte = posDosPuntos > 0 ? tituloFlyer.slice(0, posDosPuntos + 1) : tituloFlyer;
+                                    const tituloResto = posDosPuntos > 0 ? tituloFlyer.slice(posDosPuntos + 1).trim() : '';
+                                %><div class="curso-titulo-sem" id="ed-titulo" contenteditable="true"><span><strong class="titulo-fuerte"><%= tituloFuerte %></strong><% if (tituloResto) { %> <span class="titulo-resto"><%= tituloResto %></span><% } %></span></div>
 
                             <!-- Panel fechas -->
                             <div class="panel-fechas-sem">
@@ -731,5 +738,6 @@ document.getElementById('cargo-titulo').addEventListener('input', function () {
     }
 
     </script>
+<%- include('../../partials/flyerMovil') %>
 </body>
 </html>

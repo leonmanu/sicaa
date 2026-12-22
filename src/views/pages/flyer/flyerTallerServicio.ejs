@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <%- include('../../partials/head') %>
+    <% if (locals.bare) { %>
+    <!-- Embebido en iframe de tamaño fijo (ver cursoLocalListPublico.ejs): forzamos el
+         viewport a 540px reales para que el navegador no lo re-layoutee al ancho del
+         dispositivo (algunos móviles ignoran el tamaño CSS del iframe si no se fija esto). -->
+    <meta name="viewport" content="width=540">
+    <% } %>
+    <title>Flyer Taller en Servicio — <%= curso.tituloFormulario || curso.nombrePropuesta %></title>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,400;0,600;0,700;0,800;0,900;1,700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Encode+Sans:wght@100..900&display=swap" rel="stylesheet">
+    <style>
+        /* ─── Paleta oficial ─────────────────────────────── */
+        :root {
+            --teal:       #04A9C7;
+            --teal-dk:    #1FA8A8;
+            --orange:     #F37F2B;
+            --orange-lt:  #FCAA45;
+            --sky:        #8BD4F7;
+            --sky-dk:     #7BBDD6;
+            --cream:      #FDEEE6;
+            --white:      #FFFFFF;
+            --text-dark:  #0B3F57;   /* azul oscuro: sobre el celeste el blanco no se lee */
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background: #1a1a2e;
+            font-family: 'Nunito', sans-serif;
+            min-height: 100vh;
+        }
+
+        /* ─── Layout página ──────────────────────────────── */
+        .page-layout {
+            display: flex;
+            gap: 2rem;
+            align-items: flex-start;
+            padding: 2rem;
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+
+        /* ─── Flyer: 540 × 675 px (mitad de 1080×1350) ─── */
+        .flyer {
+            width: 540px;
+            height: 675px;
+            position: relative;
+            overflow: hidden;
+            border-radius: 0;          /* sin redondeo externo */
+            flex-shrink: 0;
+            box-shadow: 0 24px 64px rgba(0,0,0,0.55);
+            background: var(--cream);
+            font-family: 'Roboto', sans-serif;
+        }
+
+        /* ─── Fondo textura mapa ─────────────────────────── */
+        .flyer-bg {
+            position: absolute;
+            inset: 0;
+            background-color: var(--cream);
+            /* patrón de líneas suaves que simula un mapa topográfico */
+            background-image:
+                radial-gradient(ellipse 120% 80% at 70% 60%, rgba(245,200,175,0.30) 0%, transparent 70%),
+                repeating-linear-gradient(
+                    -30deg,
+                    transparent 0px, transparent 18px,
+                    rgba(230,170,140,0.08) 18px, rgba(230,170,140,0.08) 19px
+                ),
+                repeating-linear-gradient(
+                    60deg,
+                    transparent 0px, transparent 28px,
+                    rgba(220,160,130,0.05) 28px, rgba(220,160,130,0.05) 29px
+                );
+            z-index: 0;
+        }
+
+        /* ─── Badge CIIE (arriba derecha) ────────────────── */
+        .badge-ciie {
+            position: absolute;
+            top: -20px;
+            right: -25px;
+            background: var(--sky);
+            color: var(--text-dark);   /* mismo azul oscuro que el cuadro del formador */
+            border-radius: 10px;
+            padding: 7px 18px;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+            z-index: 10;
+            white-space: nowrap;
+        }
+        /* .badge-ciie strong {
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+    vertical-align: baseline;
+    display: inline;
+    line-height: inherit;
+} */
+
+.badge-ciie-nombre {
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+    vertical-align: baseline;
+    line-height: 1;
+}
+
+        .panel-background {
+            position: absolute;
+            top: 56px;
+            left: 40px;
+            width: 316px;
+            min-height: 400px;
+            background: var(--teal);
+            border-radius: 24px;
+            padding: 20px 20px 20px 20px;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            gap: 0;
+        }
+
+        /* ─── Panel teal principal ───────────────────────── */
+        .panel-teal {   
+            position: absolute;
+            top: 100px;
+            left: 35px;
+            width: 316px;
+            min-height: 440px;
+            background: var(--teal);
+            border-radius: 24px;
+            padding: 20px 20px 20px 20px;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            gap: 0;
+        }
+
+        .panel-back {           
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 420px;
+            min-height: 570px;
+            background: var(--white);
+            border-radius: 15px;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            /* Añadimos esto para que la imagen se posicione respecto al panel */
+            position: relative; 
+        }
+
+        .panel-back img {
+            position: absolute; /* Clave para moverla libremente */
+            bottom: 15px;       /* Distancia desde abajo */
+            right: 10px;        /* Distancia desde la derecha */
+            height: 50px;
+            width: auto;        /* Para mantener la proporción */
+        }
+
+        /* Badge dispositivo dentro del panel, arriba */
+        .badge-dispositivo {
+            position: absolute;
+            top: -18px;
+            left: 16px;
+            background: var(--orange-lt);
+            color: white;
+            border-radius: 12px;
+            padding: 10px 16px; /* Aumentamos un poco el padding */
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+            display: flex;
+            align-items: center;
+            gap: 10px; /* Más espacio entre icono y texto */
+            white-space: nowrap;
+            box-shadow: 0 4px 12px rgba(244,121,32,0.4);
+        }
+
+        /* Ajuste específico para el icono del puzzle */
+        .badge-dispositivo i { 
+            font-size: 1.4rem; /* Forzamos el tamaño del icono de Bootstrap */
+            display: flex;
+            align-items: center;
+            line-height: 1;
+        }
+
+        /* Subtítulo "Experiencia CIIE" */
+        .curso-subtitulo {
+            font-size: 10px;
+            font-weight: 700;
+            color: rgba(255,255,255,0.82);
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            margin-bottom: 6px;
+            margin-top: 6px;
+        }
+        mark { 
+            background-color: white;
+            color: var(--teal);
+            /* Para el efecto de letra "transparente" (que se vea el fondo turquesa) */
+             /* ESTO ES LO QUE CORRIGE EL BLOQUE */
+            display: inline; 
+            padding: 0.1em 0.4em; /* Espaciado a los lados de la palabra */
+            
+            /* Control de separación entre líneas para que no se peguen los bloques blancos */
+            line-height: 1.5; 
+
+            /* Evita que el bloque blanco sea un rectángulo rígido en saltos de línea */
+            box-decoration-break: clone;
+            -webkit-box-decoration-break: clone;
+        }
+
+.mark-palabra {
+    background-color: white;
+    color: var(--teal);
+    padding: 0.1em 0.4em;
+    display: inline;
+    line-height: 1.5;
+    margin-right: -0.15em;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+}
+
+.mark-espacio {
+    background-color: white;
+    color: white;
+    padding: 0.1em 0;
+    display: inline;
+    line-height: 1.5;
+    margin-right: -0.2em;
+}
+
+.cargo-titulo {
+    font-size: 30px;
+    font-weight: 900;
+    height: 90px; 
+    overflow: hidden;
+    word-break: break-word;
+    line-height: 1.5;
+    
+    display: inline-block;
+}
+
+        /* Título grande */
+        .curso-titulo {
+            font-size: 22px;
+            font-weight: 600;
+            color: white;
+            line-height: 1.2;
+            margin-top: 10px;
+            margin-bottom: 16px;
+            
+            /* Agregamos esto para el auto-shrink */
+            height: 180px;      /* Altura máxima fija para el título */
+            width: 87%;        /* Ancho completo del panel */
+            display: flex;      /* Para que el texto se distribuya mejor */
+            align-items: flex-start; 
+            overflow: hidden;   /* Evita que se vea lo que sobra antes de achicar */
+            word-break: break-word;
+        }
+        #ed-titulo .titulo-fuerte { font-weight: 700; }
+        #ed-titulo .titulo-resto { font-weight: 400; }
+
+        /* Pill modalidad */
+        /* .pill-modalidad {
+            display: inline-block;
+            position: relative;
+            left: -20px;
+            background: var(--orange);
+            color: white;
+            padding: 7px 18px;
+
+            font-weight: 800;
+            letter-spacing: 1.2px;
+            font-family: 'Roboto Mono', monospace;
+            text-transform: uppercase;
+            margin-bottom: 50px;
+            width: 230px;
+        } */
+
+        /* Info box celeste */
+        .info-box {
+            background: var(--sky);
+            position: relative;
+            left: -20px;
+            padding: 10px 10px;
+            font-size: 10.5px;
+            color: var(--text-dark);
+            width: 230px;
+        }
+        .info-box strong { font-weight: 900; }
+        /* Formador/a: rótulo arriba y nombre abajo, sin aire de más */
+        /* Más específico que .destinatarios-strip (definido más abajo con margin-top: 12px) */
+        .info-box .formador-strip { margin-top: 0; line-height: 1.2; }
+        .info-box { padding-top: 6px; padding-bottom: 8px; }
+        .formador-rotulo { font-weight: 700; }
+        .formador-nombre { font-weight: 800; font-size: 13px; white-space: nowrap; overflow: hidden; }
+        .formador-nombre.puede-saltar { white-space: normal; }
+
+        /* ─── Detalle/Observación (arriba del panel de fecha) ─ */
+        .panel-detalle {
+            position: absolute;
+            top: 65px;
+            right: 35px;
+            width: 206px;
+            background: var(--sky);
+            color: var(--text-dark);
+            border-radius: 12px;
+            padding: 8px 12px;
+            font-size: 11px;
+            font-weight: 600;
+            z-index: 3;
+            display: flex;
+            align-items: flex-start;
+            gap: 6px;
+        }
+
+        .panel-detalle .detalle-texto { white-space: pre-line; }
+
+        /* ─── Invitados/as (u otra info): tarjeta celeste debajo del panel naranja, sin rótulo ─
+           Hace juego con el detalle (arriba). top y max-height los calcula el JS:
+           entre el panel naranja y el logo de la Provincia, sin taparlo. */
+        .panel-invitados {
+            position: absolute;
+            top: 452px;
+            right: 35px;
+            width: 206px;
+            background: var(--sky);
+            color: var(--text-dark);
+            border-radius: 12px;
+            padding: 6px 12px 7px 12px;
+            font-size: 11px;
+            z-index: 3;
+            overflow: hidden;
+        }
+        .invitado { line-height: 1.2; }
+        .invitado + .invitado { margin-top: 4px; }
+        /* Todos los renglones iguales, sin negrita (mismo peso que el detalle de arriba) */
+        .invitado-nombre, .invitado-titulo { font-weight: 600; }
+
+        /* ─── Panel naranja fecha ────────────────────────── */
+        .panel-orange {
+            position: absolute;
+            bottom: 235px;
+            right: 35px;
+            width: 206px;
+            background: var(--orange);
+            border-radius: 20px;
+            /* overflow: hidden;  <-- ELIMINAR ESTA LÍNEA */
+            z-index: 3;
+            color: white;
+        }
+
+        .panel-orange-inner {
+            padding: 10px 18px 9px 18px;
+        }
+
+        .fecha-linea {
+            font-size: 20px;
+            font-weight: 900;
+            line-height: 1.1;
+            text-transform: uppercase;
+        }
+
+        /* Fechas con día distinto: una por renglón, más chicas y con viñeta */
+        .fechas-lista { font-size: 17px; }
+        .fechas-lista .fecha-item { position: relative; padding-left: 14px; }
+        .fechas-lista .fecha-item::before {
+            content: ''; position: absolute; left: 0; top: 50%;
+            width: 7px; height: 7px; margin-top: -4px;
+            background: white; border-radius: 50%;
+        }
+
+        .hora-badge {
+            display: inline-block;
+            font-size: 20px;
+            font-weight: 900;
+            margin-top: 10px;
+            margin-bottom: 0;
+            color: var(--orange);
+            background-color: white;
+            padding: 0px 5px 0px 5px;
+        }
+
+        .distrito-strip {
+            font-size: 14px;
+            font-weight: 700;
+            color: white;
+            margin-top: 12px;
+        }
+
+        .ubicacion-strip {
+            font-size: 14px;
+            font-weight: 700;
+            color: white;
+            margin-top: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+
+        .destinatarios-strip {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--text-dark);
+            margin-top: 12px;
+        }
+
+        .panel-orange-footer {
+            background: var(--orange-lt);
+            padding: 9px 9px;
+            font-size: 11.5px;
+            font-weight: 700;
+            color: white;
+        }
+
+        /* Ícono calendario flotante */
+        .icono-cal {
+            position: absolute;
+            top: -16px;
+            right: 10px;
+            width: 42px;
+            height: 42px;
+            background: var(--teal);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.18);
+        }
+        .icono-cal svg { width: 24px; height: 24px; }
+
+        /* ─── Footer ─────────────────────────────────────── */
+        
+
+        /* ─── contenteditable styles ─────────────────────── */
+        [contenteditable="true"] {
+            outline: 2px dashed rgba(255,255,255,0.25);
+            border-radius: 3px;
+            cursor: text;
+            transition: outline 0.15s, background 0.15s;
+            min-width: 20px;
+        }
+        [contenteditable="true"]:hover { outline: 2px dashed rgba(255,255,255,0.6); }
+        [contenteditable="true"]:focus {
+            outline: 2px solid var(--orange);
+            background: rgba(244,121,32,0.1);
+        }
+        .panel-orange [contenteditable="true"]:focus { background: rgba(255,255,255,0.12); }
+
+        /* ─── Panel de edición ───────────────────────────── */
+        .edit-panel { width: 320px; flex-shrink: 0; }
+
+        /* ─── Modo embed (bare=true, sin chrome) ─────────── */
+        body.bare-mode { min-height: 675px; overflow: hidden; }
+        body.bare-mode nav.navbar { display: none !important; }
+        body.bare-mode .row.mb-3 { display: none !important; }
+        body.bare-mode .container-fluid { padding: 0 !important; }
+        body.bare-mode .page-layout {
+            padding: 0 !important;
+            max-width: 540px !important;
+            margin: 0 !important;
+            gap: 0 !important;
+        }
+    </style>
+</head>
+<body<% if (locals.bare) { %> class="bare-mode"<% } %>>
+    <%- include('../../partials/navbar') %>
+
+    <div class="container-fluid py-3">
+        <div class="row mb-3 px-3">
+            <div class="col">
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb mb-1">
+                        <li class="breadcrumb-item"><a href="/usuario/mis-cargos" class="text-decoration-none">Mis Cargos</a></li>
+                        <li class="breadcrumb-item active">Flyer</li>
+                    </ol>
+                </nav>
+                <h4 class="fw-bold mb-0 text-white">
+                    <i class="bi bi-image me-2 text-primary"></i>Vista previa del flyer
+                </h4>
+            </div>
+        </div>
+
+        <div class="page-layout">
+
+            <!-- ══════════════ FLYER ══════════════ -->
+            <div>
+                <div class="flyer" id="flyer">
+                    <div class="flyer-bg"></div>
+
+                    <!-- Panel teal -->
+                    <div class="panel-back">
+                        <!-- Badge CIIE arriba derecha -->
+                    <div class="badge-ciie">
+     <span id="ed-ciie" class="badge-ciie-nombre">CIIE <%=
+        (curso.cargoId?.ciieId?.nombre || '').replace(/ciie\s*/i,'').toUpperCase()
+    %></span>
+</div>
+                        <img src="/img/logo-pba.svg" alt="Gobierno de la Provincia de Buenos Aires">
+                    </div>
+
+                    <div class="panel-teal">
+
+                        <!-- Badge dispositivo solapado arriba -->
+                        <div class="badge-dispositivo">
+                            <!-- ícono monitor + personas -->
+                           
+                            <i class="bi bi-clipboard"></i>
+                            <span id="ed-dispositivo"><%= curso.dispositivo.split(' ')[0] %></span>
+                        </div>
+
+                        <div class="curso-subtitulo"> <%= curso.dispositivo %> </div>
+
+                        <div class="cargo-titulo" id="cargo-titulo" contenteditable="true"><%
+                            const areaText = (curso.cargoId?.areaId?.nombre || curso.nombrePropuesta || 'Área').toUpperCase();
+                            const palabras = areaText.split(' ').filter(p => p);
+                            palabras.forEach((palabra, i) => { %>
+        <span class="mark-palabra"><%= palabra %></span><%
+        if (i < palabras.length - 1) { %>
+            <span class="mark-espacio"> </span>
+            <% }});%>
+        </div>
+
+                        <%
+                                // Como el diseño oficial: hasta los dos puntos en negrita, el resto más liviano.
+                                // Sin dos puntos, todo en negrita.
+                                const tituloFlyer = (curso.tituloFormulario || curso.nombrePropuesta || 'Título del curso').trim();
+                                const posDosPuntos = tituloFlyer.indexOf(':');
+                                const tituloFuerte = posDosPuntos > 0 ? tituloFlyer.slice(0, posDosPuntos + 1) : tituloFlyer;
+                                const tituloResto = posDosPuntos > 0 ? tituloFlyer.slice(posDosPuntos + 1).trim() : '';
+                            %><div class="curso-titulo" id="ed-titulo" contenteditable="true"><span><strong class="titulo-fuerte"><%= tituloFuerte %></strong><% if (tituloResto) { %> <span class="titulo-resto"><%= tituloResto %></span><% } %></span></div>
+
+                        <!-- <div class="pill-modalidad" id="ed-modalidad" contenteditable="true"><%=
+                            (curso.publicacionDrupal?.formatoDictado || 'Presencial')
+                                .replace(/\s*\(\d+\)/,'').toUpperCase()
+                        %></div> -->
+
+                        <div class="info-box">
+                        <div class="destinatarios-strip formador-strip" id="ed-formador" contenteditable="true">
+                            <%
+                                // Varios formadores vienen separados por punto y coma: uno por renglón.
+                                const nombresFormador = (curso.formadorAbc || '').split(';').map(n => n.trim()).filter(n => n);
+                            %>
+                            <div class="formador-rotulo"><%= nombresFormador.length > 1 ? 'Formadores:' : 'Formador/a:' %></div>
+                            <% if (nombresFormador.length > 0) { %>
+                                <% nombresFormador.forEach(n => { %><div class="formador-nombre" data-completo="<%= n %>"><%= n %></div><% }) %>
+                            <% } else { %>
+                                <div class="formador-nombre">A designar</div>
+                            <% } %>
+                        </div>
+
+                        <div class="destinatarios-strip" style="margin-top: 6px;">
+                              <span id="ed-destinatarios" contenteditable="true">
+                                Destinatarios: <%= (curso.publicacionDrupal?.nivel || '').toUpperCase() %>
+                            </span>
+                        </div>
+
+                        </div>
+                    </div>
+
+                    <% if (curso.detalleFlyer) { %>
+                        <div class="panel-detalle" id="ed-detalle" contenteditable="true">
+                            <i class="bi bi-asterisk"></i><span class="detalle-texto"><%= curso.detalleFlyer %></span>
+                        </div>
+                    <% } %>
+
+                    <%
+                        // Invitados/as: un bloque por invitado/a, separados por una línea en blanco;
+                        // primera línea el nombre, las siguientes sus títulos.
+                        const invitados = (curso.invitadosFlyer || '')
+                            .replace(/\r/g, '')
+                            .split(/\n\s*\n/)
+                            .map(bloque => bloque.split('\n').map(l => l.trim()).filter(Boolean))
+                            .filter(bloque => bloque.length);
+                    %>
+                    <% if (invitados.length) { %>
+                        <div class="panel-invitados" id="panel-invitados">
+                            <div id="ed-invitados" contenteditable="true">
+                                <% invitados.forEach(([nombre, ...titulos]) => { %>
+                                    <div class="invitado">
+                                        <div class="invitado-nombre"><%= nombre %></div>
+                                        <% titulos.forEach(titulo => { %><div class="invitado-titulo"><%= titulo %></div><% }) %>
+                                    </div>
+                                <% }) %>
+                            </div>
+                        </div>
+                    <% } %>
+
+                    <!-- Panel naranja fecha/hora -->
+                    <div class="panel-orange">
+                        <div style="position:relative;">
+                            <!-- Ícono calendario flotante arriba derecha del panel -->
+                            <div class="icono-cal">
+                                <i class="bi bi-calendar3"></i>
+                            </div>
+                        </div>
+                        <div class="panel-orange-inner">
+    <% if (curso.encuentros && curso.encuentros.length > 0) { 
+        const primerEnc = new Date(curso.encuentros[0].fecha);
+        const dias = ['DOMINGO','LUNES','MARTES','MIÉRCOLES','JUEVES','VIERNES','SÁBADO'];
+
+        // Fechas "de solo día" (guardadas a las 00:00 UTC, sin hora): se respeta ese día. Antes se pasaban
+        // a hora argentina y quedaban en el día anterior (un 22/02 salía 21/02).
+        const esSoloDia = (date) => date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && date.getUTCSeconds() === 0;
+        const toArgentina = (date) => esSoloDia(date)
+            ? new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+            : new Date(date.toLocaleString('en-US', { timeZone: 'America/Argentina/Buenos_Aires' }));
+
+        const listaFechas = curso.encuentros.map(enc => {
+            const d = toArgentina(new Date(enc.fecha));
+            const dia = String(d.getDate()).padStart(2, '0');
+            const mes = String(d.getMonth() + 1).padStart(2, '0');
+            return `${dia}/${mes}`;
+        }).join(', ');
+
+        const encConHora = curso.encuentros.map(e => new Date(e.fecha)).find(d => !esSoloDia(d));
+        const encLocal = toArgentina(primerEnc);
+        const horaLocal = encConHora ? toArgentina(encConHora) : null;
+        const hora = horaLocal ? `${String(horaLocal.getHours()).padStart(2,'0')}:${String(horaLocal.getMinutes()).padStart(2,'0')} hs.` : '';
+
+        // ¿Todos los encuentros caen el mismo día de la semana? Si sí: encabezado con el día y fechas seguidas.
+        // Si no: sin encabezado y una fecha por renglón con su día abreviado (Mar 16/02, Jue 18/02…).
+        const DIAS_CORTOS = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+        const fechasArg = curso.encuentros.map(enc => toArgentina(new Date(enc.fecha)));
+        const mismoDiaSemana = fechasArg.every(d => d.getDay() === fechasArg[0].getDay());
+        const fechasPorRenglon = fechasArg.map(d =>
+            `${DIAS_CORTOS[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`);
+    %>
+        <% if (mismoDiaSemana) { %>
+            <div class="dia-semana" style="font-weight: 800; font-size: 1.2rem; margin-bottom: 4px;">
+                <%= dias[encLocal.getDay()] %>
+            </div>
+            <div class="fecha-linea" id="ed-fecha" contenteditable="true" style="line-height: 1.2;">
+                <%= listaFechas %>
+            </div>
+        <% } else { %>
+            <div class="fecha-linea fechas-lista" id="ed-fecha" contenteditable="true" style="line-height: 1.2;">
+                <% fechasPorRenglon.forEach(f => { %><div class="fecha-item"><%= f %></div><% }) %>
+            </div>
+        <% } %>
+
+        <div class="hora-badge" id="ed-hora" contenteditable="true">
+            <%= hora %>
+        </div>
+    <% } else { %>
+        <div class="fecha-linea">SIN FECHAS</div>
+    <% } %>
+    <% if (curso.ubicacion) { %>
+        <div class="ubicacion-strip" id="ed-ubicacion" contenteditable="true">
+            <i class="bi bi-geo-alt-fill"></i><span><%= curso.ubicacion %></span>
+        </div>
+    <% } %>
+    <div class="distrito-strip" id="ed-distrito" contenteditable="true">
+        <%= curso.cargoId?.ciieId.distrito %>, Bs.As
+    </div>
+</div>
+                
+
+<%
+// Frecuencia solo si los encuentros siguen un ritmo fijo (cada 7 o 14 días); si no, no se muestra.
+// Modalidad según el formato del curso (el campo del encuentro casi siempre quedó en "Presencial" por defecto).
+const _fechasFlyer = (curso.encuentros || []).map(e => new Date(e.fecha)).filter(d => !isNaN(d)).sort((a, b) => a - b);
+const _saltos = _fechasFlyer.slice(1).map((d, i) => Math.round((d - _fechasFlyer[i]) / 864e5));
+const frecuenciaFlyer = _saltos.length && _saltos.every(s => s === 7) ? 'Semanal'
+    : _saltos.length && _saltos.every(s => s === 14) ? 'Quincenal' : '';
+const modalidadFlyer = { '2': 'Presencial', '3': 'Virtual', '5': 'Combinada' }[String(curso.idformato ?? '')]
+    || curso.encuentros?.[0]?.modalidad || 'Presencial';
+%>
+                <div class="panel-orange-footer" id="ed-panel-footer" contenteditable="true">
+                    <% if (frecuenciaFlyer) { %>
+                        <span>FRECUENCIA:</span>
+                        <span><%= frecuenciaFlyer %></span>
+                    <% } %>
+                    <span>MODALIDAD: </span>
+                    <span><%= modalidadFlyer %></span>
+                </div>
+
+                    </div>
+
+                    <!-- Footer solo logo -->
+
+                </div><!-- /flyer -->
+            </div>
+
+            <!-- ══════════════ PANEL EDICIÓN ══════════════ -->
+            <% if (!locals.bare) { %>
+            <div class="edit-panel">
+                <div class="card bg-dark border-secondary">
+                    <div class="card-header border-secondary">
+                        <h6 class="mb-0 fw-bold text-white">
+                            <i class="bi bi-pencil-square me-2"></i>Editar antes de descargar
+                        </h6>
+                        <small class="text-muted">Hacé click sobre cualquier texto del flyer para editarlo</small>
+                    </div>
+                    <div class="card-body">
+                        <div class="alert alert-dark border-secondary p-2 mb-3" style="font-size:0.8rem;">
+                            <i class="bi bi-info-circle me-1 text-info"></i>
+                            Los cambios son solo visuales y no se guardan en la base de datos.
+                        </div>
+                        
+                        <div class="d-grid gap-2">
+                            <% if (curso.publicacionDrupal && curso.publicacionDrupal.enlaceInscripcion) { %>
+                                <button class="btn btn-primary fw-bold" id="btnCopiarEnlace" 
+                                        data-link="<%= curso.publicacionDrupal.enlaceInscripcion %>">
+                                    <i class="bi bi-link-45deg me-2"></i>Copiar Enlace de Inscripción
+                                </button>
+                            <% } else if (curso.enlaceInscripcion) { %>
+                                <button class="btn btn-primary fw-bold" id="btnCopiarEnlace" 
+                                        data-link="<%= curso.enlaceInscripcion %>">
+                                    <i class="bi bi-link-45deg me-2"></i>Copiar Enlace de Inscripción
+                                </button>
+                            <% } %>
+                            
+                            <button class="btn btn-success fw-bold" id="btnDescargar">
+                                <i class="bi bi-download me-2"></i>Descargar PNG (1080×1350)
+                            </button>
+                            </div>
+                        </div>
+
+                        <hr class="border-secondary mt-3 mb-3">
+                        <p class="text-muted small mb-2">Campos editables en el flyer:</p>
+                        <ul class="text-muted small mb-0" style="padding-left:1.2rem; line-height:2.2;">
+                            <li>Título del curso</li>
+                            <li>Modalidad</li>
+                            <li>Formador/a</li>
+                            <li>Destinatarios</li>
+                            <li>Fecha</li>
+                            <li>Hora</li>
+                            <li>Distrito / sede</li>
+                            <li>Detalle e invitados/as (si se cargaron)</li>
+                        </ul>
+
+                        <%- include('../../partials/publicarEnRedesPanel', { curso }) %>
+                    </div>
+                </div>
+            </div>
+            <% } %> <!-- /bare check -->
+
+        </div><!-- /page-layout -->
+    </div>
+
+    <%- include('../../partials/scripts') %>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <script>
+    // Auto-shrink del título si es muy largo
+    // Auto-shrink al cargar la página
+(function shrinkAll() {
+    function shrink(el, maxSize, minSize) {
+        if (!el) return;
+        let size = maxSize;
+        el.style.fontSize = size + 'px';
+        while (el.scrollHeight > el.offsetHeight + 2 && size > minSize) {
+            size -= 0.5;
+            el.style.fontSize = size + 'px';
+        }
+    }
+    // el título del curso: max 24px, min 11px
+    shrink(document.getElementById('ed-titulo'), 24, 11);
+    // el nombre del área: max 30px (igual al CSS), min 14px
+    shrink(document.getElementById('cargo-titulo'), 30, 14);
+})();
+
+// Shrink on-the-fly al editar el área
+document.getElementById('cargo-titulo').addEventListener('input', function () {
+    this.style.fontSize = '30px';
+    let size = 30;
+    while (this.scrollHeight > this.offsetHeight + 2 && size > 14) {
+        size -= 0.5;
+        this.style.fontSize = size + 'px';
+    }
+});
+
+    // Auto-shrink del detalle para que no pise el panel de fecha
+    function fitDetalle() {
+        const el = document.getElementById('ed-detalle');
+        const tope = document.querySelector('.panel-orange');
+        if (!el || !tope) return;
+        el.style.fontSize = '';
+        let size = parseFloat(getComputedStyle(el).fontSize);
+        while (el.getBoundingClientRect().bottom > tope.getBoundingClientRect().top - 8 && size > 6) {
+            size -= 0.5;
+            el.style.fontSize = size + 'px';
+        }
+    }
+    window.addEventListener('load', fitDetalle);
+    document.getElementById('ed-detalle')?.addEventListener('input', fitDetalle);
+
+    // Invitados/as: la tarjeta va debajo del panel naranja y termina antes del logo;
+    // si no entra, se achica la letra.
+    function fitInvitados() {
+        const el = document.getElementById('panel-invitados');
+        const naranja = document.querySelector('.panel-orange');
+        const logo = document.querySelector('.panel-back img');
+        const flyer = document.getElementById('flyer');
+        if (!el || !naranja || !logo || !flyer) return;
+        const base = flyer.getBoundingClientRect().top;
+        const top = naranja.getBoundingClientRect().bottom - base + 10;
+        const disponible = (logo.getBoundingClientRect().top - base - 8) - top;
+        el.style.top = top + 'px';
+        el.style.maxHeight = disponible + 'px';
+        el.style.fontSize = '';
+        let size = parseFloat(getComputedStyle(el).fontSize);
+        while (el.scrollHeight > disponible + 1 && size > 6) {
+            size -= 0.5;
+            el.style.fontSize = size + 'px';
+        }
+    }
+    window.addEventListener('load', fitInvitados);
+    document.getElementById('ed-invitados')?.addEventListener('input', fitInvitados);
+
+    // Descargar como PNG 2x
+    const nombreArchivoFlyer = <%- JSON.stringify(
+        [
+            curso.cargoId?.areaId?.nombreCorto || curso.cargoId?.areaId?.nombre || 'SinArea',
+            curso.cargoId?.areaId?.nivel || 'SinNivel',
+            curso.dispositivo || 'SinDispositivo',
+            curso.anio || '',
+            curso.itinerario ?? ''
+        ].map(v => String(v).trim().replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_')).filter(Boolean).join('-') + '.png'
+    ) %>;
+    // Captura del flyer (1080×1350). La usa el botón de descarga y también la
+    // pantalla de publicación en redes, que carga este flyer en un iframe
+    // (?bare=true) y llama a window.capturarFlyer() para armar el carrusel.
+    window.capturarFlyer = async function () {
+        const editables = document.querySelectorAll('[contenteditable="true"]');
+        editables.forEach(el => el.setAttribute('contenteditable', 'false'));
+        try {
+            if (document.fonts && document.fonts.ready) await document.fonts.ready;
+            return await html2canvas(document.getElementById('flyer'), {
+                scale: 2,
+                useCORS: true,
+                allowTaint: true,
+                backgroundColor: '#FDEEE6'
+            });
+        } finally {
+            editables.forEach(el => el.setAttribute('contenteditable', 'true'));
+        }
+    };
+
+    const btnDescargar = document.getElementById('btnDescargar');
+    if (btnDescargar) btnDescargar.addEventListener('click', async function () {
+        const btn = this;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Generando...';
+        try {
+            const canvas = await window.capturarFlyer();
+            const link = document.createElement('a');
+            link.download = nombreArchivoFlyer;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-download me-2"></i>Descargar PNG (1080×1350)';
+        }
+    });
+
+    // Re-shrink título al editar
+    document.getElementById('ed-titulo').addEventListener('input', function () {
+        this.style.fontSize = '24px';
+        let size = 24;
+        while (this.scrollHeight > this.clientHeight + 4 && size > 13) {
+            size -= 0.5;
+            this.style.fontSize = size + 'px';
+        }
+    });
+// Lógica para copiar el enlace al portapapeles
+const btnCopiar = document.getElementById('btnCopiarEnlace');
+if (btnCopiar) {
+    btnCopiar.addEventListener('click', function() {
+        const link = this.getAttribute('data-link');
+        
+        navigator.clipboard.writeText(link).then(() => {
+            // Feedback visual simple
+            const originalText = this.innerHTML;
+            this.classList.replace('btn-primary', 'btn-info');
+            this.innerHTML = '<i class="bi bi-check2 me-2"></i>¡Enlace Copiado!';
+            
+            setTimeout(() => {
+                this.classList.replace('btn-info', 'btn-primary');
+                this.innerHTML = originalText;
+            }, 2000);
+        }).catch(err => {
+            console.error('Error al copiar: ', err);
+            alert('No se pudo copiar el enlace automáticamente.');
+        });
+    });
+}
+    // Re-shrink título al editar
+document.getElementById('ed-titulo').addEventListener('input', function () {
+    // 1. Resetear a tamaño original para recalcular
+    this.style.fontSize = '24px';
+    let size = 24;
+    
+    // 2. Achicar mientras haya desborde (el +4 es margen de seguridad)
+    while (this.scrollHeight > this.offsetHeight && size > 11) {
+        size -= 0.5;
+        this.style.fontSize = size + 'px';
+    }
+});
+    </script>
+<script>
+// Nombre del formador en un solo renglón: si no entra, se abrevia por pasos.
+// 1) completo · 2) inicial del segundo nombre (y siguientes) · 3) además, inicial del segundo apellido.
+// Si aun así no entra, se deja saltar de renglón.
+(function () {
+    const inicial = (p) => p.charAt(0).toUpperCase() + '.';
+    const abreviarDesdeElSegundo = (texto) => {
+        const partes = texto.trim().split(/\s+/);
+        return [partes[0], ...partes.slice(1).map(inicial)].join(' ');
+    };
+    function variantes(completo) {
+        const coma = completo.indexOf(',');
+        if (coma < 0) return [completo, abreviarDesdeElSegundo(completo)];
+        const apellidos = completo.slice(0, coma).trim();
+        const nombres = completo.slice(coma + 1).trim();
+        return [
+            completo,
+            `${apellidos}, ${abreviarDesdeElSegundo(nombres)}`,
+            `${abreviarDesdeElSegundo(apellidos)}, ${abreviarDesdeElSegundo(nombres)}`
+        ];
+    }
+    function ajustar() {
+        document.querySelectorAll('.formador-nombre[data-completo]').forEach(el => {
+            el.classList.remove('puede-saltar');
+            const opciones = [...new Set(variantes(el.dataset.completo))];
+            for (const texto of opciones) {
+                el.textContent = texto;
+                if (el.scrollWidth <= el.clientWidth) return;
+            }
+            el.textContent = opciones[opciones.length - 1];
+            el.classList.add('puede-saltar');
+        });
+    }
+    (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(ajustar);
+})();
+</script>
+<%- include('../../partials/flyerMovil') %>
+</body>
+</html>

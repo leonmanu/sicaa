@@ -1,0 +1,132 @@
+<%#
+  Vista del flyer en pantallas angostas (celular, tablet). Se incluye al final de
+  cada plantilla de flyer, después de sus scripts. No cambia el diseño del flyer
+  ni la imagen que se descarga: solo cómo se acomoda la página.
+  - El flyer (540×675) se achica para entrar en el ancho de la pantalla.
+  - El panel "Editar antes de descargar" pasa abajo, a todo el ancho.
+  - Una barra fija abajo deja a mano "Descargar" y lleva al panel (que antes
+    quedaba fuera de la pantalla, a la derecha).
+  Los scripts de las plantillas miden posiciones con getBoundingClientRect, así que
+  el flyer vuelve a su tamaño real mientras miden (al cargar, al editar y al capturar).
+%>
+<% if (!locals.bare) { %>
+<style>
+    .barra-flyer-movil { display: none; }
+    @media (max-width: 991.98px) {
+        body:not(.bare-mode) .page-layout {
+            flex-direction: column;
+            align-items: center;
+            padding: 0.5rem 1rem 1rem;
+            gap: 1.25rem;
+        }
+        body:not(.bare-mode) .edit-panel { width: 100%; max-width: 540px; }
+        body:not(.bare-mode) { padding-bottom: 76px; }
+        .flyer-caja { overflow: hidden; }
+        .barra-flyer-movil {
+            display: flex;
+            gap: 0.5rem;
+            position: fixed;
+            left: 0; right: 0; bottom: 0;
+            z-index: 1030;
+            padding: 0.6rem 1rem calc(0.6rem + env(safe-area-inset-bottom));
+            background: rgba(20, 20, 35, 0.97);
+            border-top: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.4);
+            transition: transform 0.2s;
+        }
+        .barra-flyer-movil .btn { flex: 1; }
+        .barra-flyer-movil.oculta { transform: translateY(110%); }
+        .aviso-editar-movil { display: block !important; }
+    }
+</style>
+
+<div class="barra-flyer-movil" id="barraFlyerMovil">
+    <button type="button" class="btn btn-success fw-bold" id="btnDescargarMovil">
+        <i class="bi bi-download me-1"></i>Descargar
+    </button>
+    <button type="button" class="btn btn-outline-light" id="btnIrAlPanel">
+        <i class="bi bi-sliders me-1"></i>Más opciones <i class="bi bi-chevron-down ms-1"></i>
+    </button>
+</div>
+
+<script>
+(function () {
+    const flyer = document.getElementById('flyer');
+    const panel = document.querySelector('.edit-panel');
+    if (!flyer) return;
+
+    const ANCHO = 540, ALTO = 675;
+    const caja = flyer.parentElement;
+    caja.classList.add('flyer-caja');
+
+    // Aviso arriba del flyer (solo en pantallas angostas)
+    const aviso = document.createElement('p');
+    aviso.className = 'aviso-editar-movil small text-white-50 mb-0 text-center';
+    aviso.style.display = 'none';
+    aviso.innerHTML = '<i class="bi bi-hand-index me-1"></i>Tocá un texto del flyer para editarlo. Para descargar o publicar, usá los botones de abajo.';
+    caja.parentElement.insertBefore(aviso, caja);
+
+    let escala = 1;
+    function aplicarEscala() {
+        const disponible = Math.min(document.documentElement.clientWidth - 32, ANCHO);
+        escala = disponible < ANCHO ? disponible / ANCHO : 1;
+        if (escala < 1) {
+            flyer.style.transformOrigin = 'top left';
+            flyer.style.transform = `scale(${escala})`;
+            caja.style.width = (ANCHO * escala) + 'px';
+            caja.style.height = (ALTO * escala) + 'px';
+        } else {
+            quitarEscala();
+        }
+    }
+    function quitarEscala() {
+        flyer.style.transform = '';
+        caja.style.width = '';
+        caja.style.height = '';
+    }
+
+    // Mientras los scripts del flyer miden, tamaño real; se vuelve a achicar antes de pintar.
+    document.addEventListener('input', function (e) {
+        if (escala < 1 && flyer.contains(e.target)) {
+            quitarEscala();
+            requestAnimationFrame(aplicarEscala);
+        }
+    }, true);
+
+    // La captura (descarga y publicación) siempre a tamaño real.
+    const capturarOriginal = window.capturarFlyer;
+    if (typeof capturarOriginal === 'function') {
+        window.capturarFlyer = async function () {
+            quitarEscala();
+            try { return await capturarOriginal.apply(this, arguments); }
+            finally { aplicarEscala(); }
+        };
+    }
+
+    // Este listener se registra después de los de la plantilla: escala cuando ya acomodaron todo.
+    window.addEventListener('load', aplicarEscala);
+    let espera;
+    window.addEventListener('resize', function () {
+        clearTimeout(espera);
+        espera = setTimeout(function () { quitarEscala(); aplicarEscala(); }, 150);
+    });
+    if (document.readyState === 'complete') aplicarEscala();
+
+    // Barra fija
+    const barra = document.getElementById('barraFlyerMovil');
+    document.getElementById('btnDescargarMovil').addEventListener('click', function () {
+        document.getElementById('btnDescargar')?.click();
+    });
+    document.getElementById('btnIrAlPanel').addEventListener('click', function () {
+        panel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    if (!document.getElementById('btnDescargar')) document.getElementById('btnDescargarMovil').remove();
+    // Cuando el panel ya está a la vista, la barra se esconde para no taparlo.
+    if (panel && 'IntersectionObserver' in window) {
+        new IntersectionObserver(function (entradas) {
+            barra.classList.toggle('oculta', entradas[0].isIntersecting);
+        }, { threshold: 0.15 }).observe(panel);
+    }
+})();
+</script>
+<% } %>

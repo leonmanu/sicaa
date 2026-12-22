@@ -266,6 +266,8 @@
             overflow: hidden;   /* Evita que se vea lo que sobra antes de achicar */
             word-break: break-word;
         }
+        #ed-titulo .titulo-fuerte { font-weight: 700; }
+        #ed-titulo .titulo-resto { font-weight: 400; }
 
         /* Pill modalidad */
         /* .pill-modalidad {
@@ -347,7 +349,7 @@
         /* ─── Panel naranja fecha ────────────────────────── */
         .panel-orange {
             position: absolute;
-            bottom: 235px;
+            bottom: 200px;   /* como el diseño original: más arriba tapa el área cuando hay 3 renglones de fechas */
             right: 35px;
             width: 206px;
             background: var(--orange);
@@ -366,15 +368,6 @@
             font-weight: 900;
             line-height: 1.1;
             text-transform: uppercase;
-        }
-
-        /* Fechas con día distinto: una por renglón, más chicas y con viñeta */
-        .fechas-lista { font-size: 17px; }
-        .fechas-lista .fecha-item { position: relative; padding-left: 14px; }
-        .fechas-lista .fecha-item::before {
-            content: ''; position: absolute; left: 0; top: 50%;
-            width: 7px; height: 7px; margin-top: -4px;
-            background: white; border-radius: 50%;
         }
 
         .hora-badge {
@@ -529,9 +522,14 @@
             <% }});%>
         </div>
 
-                        <div class="curso-titulo" id="ed-titulo" contenteditable="true"><%=
-                            (curso.tituloFormulario || curso.nombrePropuesta || 'Título del curso')
-                        %></div>
+                        <%
+                                // Como el diseño oficial: hasta los dos puntos en negrita, el resto más liviano.
+                                // Sin dos puntos, todo en negrita.
+                                const tituloFlyer = (curso.tituloFormulario || curso.nombrePropuesta || 'Título del curso').trim();
+                                const posDosPuntos = tituloFlyer.indexOf(':');
+                                const tituloFuerte = posDosPuntos > 0 ? tituloFlyer.slice(0, posDosPuntos + 1) : tituloFlyer;
+                                const tituloResto = posDosPuntos > 0 ? tituloFlyer.slice(posDosPuntos + 1).trim() : '';
+                            %><div class="curso-titulo" id="ed-titulo" contenteditable="true"><span><strong class="titulo-fuerte"><%= tituloFuerte %></strong><% if (tituloResto) { %> <span class="titulo-resto"><%= tituloResto %></span><% } %></span></div>
 
                         <!-- <div class="pill-modalidad" id="ed-modalidad" contenteditable="true"><%=
                             (curso.publicacionDrupal?.formatoDictado || 'Presencial')
@@ -621,26 +619,23 @@
         const horaLocal = encConHora ? toArgentina(encConHora) : null;
         const hora = horaLocal ? `${String(horaLocal.getHours()).padStart(2,'0')}:${String(horaLocal.getMinutes()).padStart(2,'0')} hs.` : '';
 
-        // ¿Todos los encuentros caen el mismo día de la semana? Si sí: encabezado con el día y fechas seguidas.
-        // Si no: sin encabezado y una fecha por renglón con su día abreviado (Mar 16/02, Jue 18/02…).
-        const DIAS_CORTOS = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
         const fechasArg = curso.encuentros.map(enc => toArgentina(new Date(enc.fecha)));
-        const mismoDiaSemana = fechasArg.every(d => d.getDay() === fechasArg[0].getDay());
-        const fechasPorRenglon = fechasArg.map(d =>
-            `${DIAS_CORTOS[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`);
+        // El nombre del día figura una sola vez, arriba de sus fechas. Si cambia de día
+        // (p. ej. reprogramado), un bloque por cada tramo: MARTES 22/09, 29/09 · LUNES 12/10, 19/10.
+        const gruposDia = [];
+        fechasArg.forEach(d => {
+            const ddmm = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+            const ultimo = gruposDia[gruposDia.length - 1];
+            if (ultimo && ultimo.dia === d.getDay()) ultimo.fechas.push(ddmm);
+            else gruposDia.push({ dia: d.getDay(), fechas: [ddmm] });
+        });
     %>
-        <% if (mismoDiaSemana) { %>
-            <div class="dia-semana" style="font-weight: 800; font-size: 1.2rem; margin-bottom: 4px;">
-                <%= dias[encLocal.getDay()] %>
-            </div>
-            <div class="fecha-linea" id="ed-fecha" contenteditable="true" style="line-height: 1.2;">
-                <%= listaFechas %>
-            </div>
-        <% } else { %>
-            <div class="fecha-linea fechas-lista" id="ed-fecha" contenteditable="true" style="line-height: 1.2;">
-                <% fechasPorRenglon.forEach(f => { %><div class="fecha-item"><%= f %></div><% }) %>
-            </div>
-        <% } %>
+        <div id="ed-fecha" contenteditable="true">
+            <% gruposDia.forEach((g, i) => { %>
+                <div class="dia-semana" style="font-weight: 800; font-size: 1.2rem; margin-bottom: 4px;<%= i ? ' margin-top: 6px;' : '' %>"><%= dias[g.dia] %></div>
+                <div class="fecha-linea" style="line-height: 1.2;"><%= g.fechas.join(', ') %></div>
+            <% }) %>
+        </div>
 
         <div class="hora-badge" id="ed-hora" contenteditable="true">
             <%= hora %>
@@ -937,5 +932,6 @@ document.getElementById('ed-titulo').addEventListener('input', function () {
     (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(ajustar);
 })();
 </script>
+<%- include('../../partials/flyerMovil') %>
 </body>
 </html>

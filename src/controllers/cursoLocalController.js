@@ -950,7 +950,7 @@ const getFlyerCurso = async (req, res) => {
 
         const vistas = {
             'Extensión CIIE':           'pages/flyer/flyerExtension',
-            'Taller en Servicio':       'pages/flyer/flyerTaller',
+            'Taller en Servicio':       'pages/flyer/flyerTallerServicio',
             'Taller Fuera de Servicio': 'pages/flyer/flyerTaller',
             'Seminario':                'pages/flyer/flyerSeminario',
             'MADP + Ateneo':            'pages/flyer/flyerMadp',
